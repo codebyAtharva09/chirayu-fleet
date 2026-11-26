@@ -1,0 +1,115 @@
+"""Export a fleet's deployed model to a NumPy-only edge pack (no LightGBM, no PyTorch), so a phone or an
+in-vehicle telematics unit can triage engines on-device.
+
+    python edge/export.py --fleet FD001
+
+Writes edge/pack_FD001/ with fleet.json (preprocessing, trees, band, health monitor), the agent rules
+(pm/agent.py, pure Python), edge_rul.py and sample engines, then checks the pack against the full model on
+every test engine. The edge pack runs the LightGBM part of the blend, which carries 90-100% of its weight.
+"""
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from pm.config import RUL_CAP  # noqa: E402
+from pm.conformal import EDGES  # noqa: E402
+from pm.data import load_subset  # noqa: E402
+from pm.serving import FleetModel  # noqa: E402
+
+
+def flatten(node, out):
+    """LightGBM's nested tree as flat arrays: feature (-1 for a leaf), threshold, left, right, value."""
+    i = len(out["feature"])
+    for key in out:
+        out[key].append(0)
+    if "leaf_value" in node:
+        out["feature"][i], out["value"][i] = -1, node["leaf_value"]
+        return i
+    assert node["decision_type"] == "<=", node["decision_type"]
+    out["feature"][i], out["threshold"][i] = node["split_feature"], node["threshold"]
+    out["default_left"][i] = int(node["default_left"])
+    out["left"][i] = flatten(node["left_child"], out)
+    out["right"][i] = flatten(node["right_child"], out)
+    return i
+
+
+def trees_of(model):
+    dump = model.booster_.dump_model(num_iteration=model.best_iteration_)
+    trees = []
+    for info in dump["tree_info"]:
+        arrays = {k: [] for k in ("feature", "threshold", "left", "right", "value", "default_left")}
+        flatten(info["tree_structure"], arrays)
+        trees.append(arrays)
+    return trees
+
+
+def export(fleet, out=None):
+    fm = FleetModel.load(ROOT / "serving" / f"{fleet}.pkl")
+    prep, cleaner, health = fm.prep, fm.prep.cleaner, fm.health
+    regimes = prep.regimes
+    stats = prep.normalizer.stats_
+    pack = {
+        "fleet": fleet, "model_version": fm.version, "rul_cap": RUL_CAP,
+        "sensors": prep.sensors, "feature_windows": [10, 30], "ewma_span": 10, "baseline_cycles": 10,
+        "regimes": {"columns": getattr(regimes, "columns", ["op1", "op2", "op3"]),
+                    "mu": regimes.mu_.tolist(), "sd": regimes.sd_.tolist(),
+                    "centers": regimes.km_.cluster_centers_.tolist() if regimes.km_ is not None else None},
+        "covariates": getattr(prep.normalizer, "covariates", []),
+        "normalizer": {str(r): {"mean": m.tolist(), "sd": s.tolist(),
+                                "beta": prep.normalizer.coef_[r].tolist() if getattr(prep.normalizer, "coef_", {}) else None}
+                       for r, (m, s) in stats.items()},
+        "cleaner": {"lo": cleaner.lo_.tolist(), "hi": cleaner.hi_.tolist(), "sigma": cleaner.sigma_.tolist(),
+                    "window": cleaner.window, "n_sigmas": cleaner.n_sigmas, "max_bad_share": cleaner.max_bad_share,
+                    "min_bad": getattr(cleaner, "min_bad", 1)},
+        "models": [trees_of(m) for m in fm.lgb_models],
+        "band": {"edges": EDGES.tolist(), "lo": fm.conformal.lo_.tolist(), "hi": fm.conformal.hi_.tolist()},
+        "health": {"folds": [{"mu": h.mu_.tolist(), "precision": h.precision_.tolist(), "threshold": h.threshold_}
+                             for h in fm.health_folds],
+                   "explain": {"mu": health.mu_.tolist(), "precision": health.precision_.tolist()},
+                   "persistence": health.persistence},
+        "fixed_interval": fm.fixed_interval,
+    }
+    out = Path(out) if out else ROOT / "edge" / f"pack_{fleet}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "fleet.json").write_text(json.dumps(pack, separators=(",", ":")))
+    shutil.copy(ROOT / "pm" / "agent.py", out / "agent.py")
+    shutil.copy(ROOT / "edge" / "edge_rul.py", out / "edge_rul.py")
+    _, test = load_subset(ROOT.parent / "data" / "CMAPSS", fleet)
+    for unit in test["unit"].unique()[:3]:
+        test[test["unit"] == unit].drop(columns=["unit", "rul"]).to_csv(out / f"engine_{unit}.csv", index=False)
+    return fm, test, out
+
+
+def verify(fm, test, out):
+    """The edge pack must reproduce the full model's LightGBM path on every cycle of every test engine."""
+    sys.path.insert(0, str(out))
+    from edge_rul import EdgeModel
+    edge = EdgeModel(out / "fleet.json")
+    worst, blend_gap = 0.0, []
+    for unit, engine in test.groupby("unit"):
+        df = engine.drop(columns=["unit", "rul"])
+        _, F, _, pred, _, _, _, _ = fm.predict(df)
+        gbm = np.mean([np.clip(m.predict(F), 0, RUL_CAP) for m in fm.lgb_models], axis=0)
+        mine = np.array([edge.step(row)["rul"] for row in df.to_dict("records")])
+        edge.reset()
+        worst = max(worst, float(np.abs(mine - gbm).max()))
+        blend_gap.append(abs(mine[-1] - pred[-1]))
+    return worst, float(np.mean(blend_gap))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fleet", default="FD001")
+    args = ap.parse_args()
+    fm, test, out = export(args.fleet)
+    worst, gap = verify(fm, test, out)
+    size = sum(p.stat().st_size for p in out.iterdir()) / 1e6
+    print(f"edge pack {out} ({size:.1f} MB): max |edge - LightGBM| over every test cycle = {worst:.2e}; "
+          f"mean |edge - full blend| at the last cycle = {gap:.2f} cycles")

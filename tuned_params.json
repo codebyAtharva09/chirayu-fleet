@@ -1,0 +1,70 @@
+{
+  "FD001": {
+    "adopted": false,
+    "params": {},
+    "oof_rmse_current": 9.606407841394553,
+    "oof_rmse_best": 9.370216708824437,
+    "gain": 0.024586831672121612,
+    "folds_better": 3,
+    "trials": 24,
+    "candidate": {
+      "learning_rate": 0.03,
+      "num_leaves": 15,
+      "min_child_samples": 160,
+      "subsample": 0.6,
+      "colsample_bytree": 0.85,
+      "reg_lambda": 0.0,
+      "max_depth": 12
+    },
+    "minutes": 3.7
+  },
+  "FD002": {
+    "adopted": false,
+    "params": {},
+    "oof_rmse_current": 10.281761206133558,
+    "oof_rmse_best": 10.281761206133558,
+    "gain": 0.0,
+    "folds_better": 0,
+    "trials": 24,
+    "candidate": {},
+    "minutes": 7.6
+  },
+  "FD003": {
+    "adopted": false,
+    "params": {},
+    "oof_rmse_current": 8.752195870695386,
+    "oof_rmse_best": 8.603138329871845,
+    "gain": 0.017030873511712064,
+    "folds_better": 5,
+    "trials": 24,
+    "candidate": {
+      "learning_rate": 0.02,
+      "num_leaves": 31,
+      "min_child_samples": 80,
+      "subsample": 0.6,
+      "colsample_bytree": 0.7,
+      "reg_lambda": 0.0,
+      "max_depth": -1
+    },
+    "minutes": 3.4
+  },
+  "FD004": {
+    "adopted": false,
+    "params": {},
+    "oof_rmse_current": 11.274350942386542,
+    "oof_rmse_best": 11.246404206476484,
+    "gain": 0.0024787888946219416,
+    "folds_better": 3,
+    "trials": 24,
+    "candidate": {
+      "learning_rate": 0.03,
+      "num_leaves": 15,
+      "min_child_samples": 160,
+      "subsample": 0.6,
+      "colsample_bytree": 0.4,
+      "reg_lambda": 0.0,
+      "max_depth": -1
+    },
+    "minutes": 3.3
+  }
+}

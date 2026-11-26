@@ -1,0 +1,20 @@
+{
+  "fleet": "COMP",
+  "description": "Industrial air compressors (simulated); one cycle = one operating day",
+  "unit_column": "unit",
+  "cycle_column": "cycle",
+  "settings": {"op1": "load_pct", "op2": "ambient_c", "op3": "speed_setpoint_rpm"},
+  "regime_settings": ["op1", "op3"],
+  "covariate_settings": ["op2"],
+  "sensors": {
+    "s1": "vibration_rms_mm_s",
+    "s2": "bearing_temp_c",
+    "s3": "motor_current_a",
+    "s4": "discharge_pressure_bar",
+    "s5": "rpm",
+    "s6": "oil_temp_c",
+    "s7": "airflow_m3_min",
+    "s8": "power_kw",
+    "s9": "inlet_filter_dp_mbar"
+  }
+}

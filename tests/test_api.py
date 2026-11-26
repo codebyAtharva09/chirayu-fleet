@@ -1,0 +1,372 @@
+"""Maintenance API: registry-backed serving that follows promotions and rollbacks, streaming triage with
+automatic work orders, technician closure, the snapshot work-order lifecycle and input validation."""
+import json
+import threading
+import time
+from collections import deque
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pm.config import SENSORS
+from pm.data import load_subset
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT.parent / "data" / "CMAPSS"
+pytestmark = pytest.mark.skipif(not (ROOT / "mlops" / "mlflow.db").exists(), reason="run the pipeline first")
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import api
+    monkeypatch.setattr(api, "CLOSURES", tmp_path / "closures.json")
+    for cache in ("_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db"):
+        monkeypatch.setattr(api, cache, {})
+    monkeypatch.setattr(api, "_events", deque(maxlen=500))
+    monkeypatch.setattr(api, "ALIAS_TTL", 0.0)
+    return TestClient(api.app)
+
+
+def rows(engine):
+    return [{k: (None if pd.isna(v) else v) for k, v in r.items()}
+            for r in engine.drop(columns=["unit", "rul"]).to_dict("records")]
+
+
+def critical_engine():
+    """The test engine of FD001 that the pipeline left CRITICAL with the shortest history."""
+    _, test = load_subset(DATA, "FD001")
+    shipped = pd.read_csv(ROOT / "artifacts" / "test_predictions_FD001.csv")
+    lengths = test.groupby("unit")["cycle"].max()
+    crit = shipped[shipped["level"] == "CRITICAL"].assign(n=lambda d: d["unit"].map(lengths)).sort_values("n").iloc[0]
+    return test[test["unit"] == crit["unit"]], crit
+
+
+def test_health_reports_the_champions(client):
+    body = client.get("/health").json()
+    assert set(body["champion_versions"]) >= {"FD001", "FD002", "FD003", "FD004"}  # plus any onboarded fleet
+    assert client.get("/fleets").json()["FD001"]["engines"] == 100
+
+
+def test_assess_reproduces_the_pipeline_on_every_engine(client):
+    _, test = load_subset(DATA, "FD001")
+    shipped = pd.read_csv(ROOT / "artifacts" / "test_predictions_FD001.csv").set_index("unit")
+    for unit, engine in test.groupby("unit"):
+        out = client.post("/fleets/FD001/assess", json={"readings": rows(engine)}).json()
+        assert abs(out["rul_estimate"] - shipped.loc[unit, "pred"]) < 0.06, unit
+        assert out["level"] == shipped.loc[unit, "level"], unit
+
+
+def test_assess_reproduces_the_pipeline_on_the_hardest_fleet(client):
+    """FD004: six operating regimes and two fault modes, served exactly as the pipeline evaluated it."""
+    _, test = load_subset(DATA, "FD004")
+    shipped = pd.read_csv(ROOT / "artifacts" / "test_predictions_FD004.csv").set_index("unit")
+    picks = list(shipped.index[:6]) + list(shipped.index[shipped["level"] == "CRITICAL"][:4])
+    for unit in picks:
+        out = client.post("/fleets/FD004/assess", json={"readings": rows(test[test["unit"] == unit])}).json()
+        assert abs(out["rul_estimate"] - shipped.loc[unit, "pred"]) < 0.06, unit
+        assert out["level"] == shipped.loc[unit, "level"], unit
+
+
+def test_stream_raises_the_work_order_and_closure_starts_a_new_life(client):
+    engine, crit = critical_engine()
+    state = None
+    for reading in rows(engine):
+        state = client.post(f"/fleets/FD001/engines/{int(crit['unit'])}/readings", json=reading).json()
+    assert state["level"] == "CRITICAL" and state["life"] == 1
+    wo = state["work_order"]
+    assert wo["severity"] == "CRITICAL" and wo["status"] == "open" and wo["registry_version"]
+    closed = client.post(f"/work-orders/{wo['wo_id']}/close",
+                         json={"technician": "A. Sarde", "finding": "HPC blade erosion"}).json()
+    assert closed["status"] == "closed"
+    live = {e["unit"]: e for e in client.get("/fleets/FD001/live").json()}
+    assert live[int(crit["unit"])]["life"] == 2 and live[int(crit["unit"])]["cycles"] == 0
+
+
+def test_streamed_engines_keep_their_own_work_orders(client):
+    """Two engines streamed together: each gets its own order; closing one leaves the other open."""
+    _, test = load_subset(DATA, "FD001")
+    shipped = pd.read_csv(ROOT / "artifacts" / "test_predictions_FD001.csv")
+    units = shipped.loc[shipped["level"] == "CRITICAL", "unit"].head(2).tolist()
+    histories = {u: rows(test[test["unit"] == u]) for u in units}
+    states = {}
+    for i in range(max(len(h) for h in histories.values())):
+        for u, h in histories.items():
+            if i < len(h):
+                states[u] = client.post(f"/fleets/FD001/engines/{u}/readings", json=h[i]).json()
+    a, b = (states[u]["work_order"] for u in units)
+    assert a["wo_id"] == f"WO-FD001-{units[0]:03d}-L1" and b["wo_id"] == f"WO-FD001-{units[1]:03d}-L1"
+    client.post(f"/work-orders/{a['wo_id']}/close", json={"technician": "t", "finding": "f"})
+    assert client.get(f"/work-orders/{b['wo_id']}").json()["status"] == "open"
+
+
+def test_incremental_stream_equals_full_replay():
+    """EngineStream (models on the newest cycle only) gives exactly what replaying the history gives."""
+    from pm.serving import EngineStream, FleetModel
+    fm = FleetModel.load(ROOT / "serving" / "FD001.pkl")
+    engine, crit = critical_engine()
+    history = rows(engine)
+    stream = EngineStream(fm, int(crit["unit"]))
+    for i, row in enumerate(history):
+        live = stream.add(row)
+        if i % 10 == 0 or i == len(history) - 1:
+            full = fm.assess(pd.DataFrame(history[:i + 1]), unit=int(crit["unit"]))
+            for key in ("level", "rul_estimate", "rul_interval_90", "health_ratio", "data_ok", "work_order"):
+                assert live[key] == full[key], (i, key)
+    rebuilt = EngineStream(fm, int(crit["unit"]))  # the batch rebuild used after a restart or a new champion
+    assert rebuilt.replay(history) == live and rebuilt.alarm_run == stream.alarm_run
+    assert rebuilt.agent.export() == stream.agent.export() and rebuilt.agent.reviews == stream.agent.reviews
+
+
+def test_restart_restores_engines_lives_and_work_orders(client):
+    """Every accepted reading is stored: after a restart the API rebuilds each engine (including a serviced one
+    in its second life) and its work orders, refuses readings it already has and continues the stream exactly."""
+    import api
+    from fastapi.testclient import TestClient
+    from pm.serving import FleetModel
+    _, test = load_subset(DATA, "FD001")
+    shipped = pd.read_csv(ROOT / "artifacts" / "test_predictions_FD001.csv")
+    a, b = (int(u) for u in shipped.loc[shipped["level"] == "CRITICAL", "unit"].head(2))
+    ha, hb = rows(test[test["unit"] == a]), rows(test[test["unit"] == b])
+    for r in ha:
+        wo = client.post(f"/fleets/FD001/engines/{a}/readings", json=r).json()["work_order"]
+    client.post(f"/work-orders/{wo['wo_id']}/close", json={"technician": "t", "finding": "f"})
+    for r in ha[:3]:  # engine a, serviced, starts its second life
+        assert client.post(f"/fleets/FD001/engines/{a}/readings", json=r).json()["life"] == 2
+    for r in hb[:-1]:  # engine b is mid-life when the process dies
+        client.post(f"/fleets/FD001/engines/{b}/readings", json=r)
+    snapshot = lambda c: {"live": c.get("/fleets/FD001/live").json(),
+                          "orders": sorted(c.get("/live/work-orders?status=all").json(), key=lambda w: w["wo_id"])}
+    before = snapshot(client)
+    assert len(before["orders"]) == 2
+
+    api._live.clear(), api._live_orders.clear(), api._served.clear()  # restart: only the stores remain
+    with TestClient(api.app) as restarted:  # startup replays the stored readings
+        assert snapshot(restarted) == before
+        state = restarted.post(f"/fleets/FD001/engines/{b}/readings", json=hb[-1]).json()
+        reference = FleetModel.load(ROOT / "serving" / "FD001.pkl").assess(pd.DataFrame(hb), unit=b)  # no restart
+        for key in ("level", "rul_estimate", "rul_interval_90", "health_ratio", "data_ok"):
+            assert state[key] == reference[key], key
+        expected = json.loads(json.dumps(reference["work_order"]))  # as JSON carries it (tuples become lists)
+        assert {k: state["work_order"][k] for k in expected if k != "wo_id"} ==             {k: v for k, v in expected.items() if k != "wo_id"}
+        assert restarted.post(f"/fleets/FD001/engines/{b}/readings", json=hb[-1]).status_code == 409  # stored
+        assert restarted.post(f"/fleets/FD001/engines/{a}/readings", json=ha[3]).json()["life"] == 2
+
+
+def test_alerts_reach_a_webhook_and_the_technician_queue(client, monkeypatch):
+    """A real HTTP receiver gets 'opened', 'escalated' and 'closed' as the engine degrades and is serviced."""
+    received = []
+
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Receiver)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("TELIPORT_WEBHOOK_URL", f"http://127.0.0.1:{server.server_port}/alerts")
+    engine, crit = critical_engine()
+    for reading in rows(engine):
+        state = client.post(f"/fleets/FD001/engines/{int(crit['unit'])}/readings", json=reading).json()
+    queue = client.get("/live/work-orders").json()
+    assert [wo["wo_id"] for wo in queue] == [state["work_order"]["wo_id"]]
+    client.post(f"/work-orders/{state['work_order']['wo_id']}/close", json={"technician": "t", "finding": "f"})
+    deadline = time.time() + 10
+    while len(received) < 3 and time.time() < deadline:
+        time.sleep(0.05)
+    server.shutdown()
+    events = [(e["event"], e["work_order"]["severity"]) for e in received]
+    assert events == [("work_order.opened", "HIGH"), ("work_order.escalated", "CRITICAL"),
+                      ("work_order.closed", "CRITICAL")]
+    assert [e["event"] for e in client.get("/notifications").json()][:3] == [
+        "work_order.closed", "work_order.escalated", "work_order.opened"]
+    assert client.get("/live/work-orders").json() == []
+
+
+def test_stream_rejects_out_of_order_cycles(client):
+    engine, _ = critical_engine()
+    first, second, third = rows(engine)[:3]
+    assert client.post("/fleets/FD001/engines/7/readings", json=first).status_code == 200
+    assert client.post("/fleets/FD001/engines/7/readings", json=third).status_code == 409
+
+
+def test_lifecycle_acknowledge_no_fault_found_reraise_and_restart(client):
+    """CMMS lifecycle on a streamed engine: acknowledge, close as no fault found (the engine stays in service and
+    its order is muted), raised again as <id>-R when the engine reaches CRITICAL, closed as repaired (new life),
+    and every order and life restored after a restart."""
+    import api
+    from fastapi.testclient import TestClient
+    _, test = load_subset(DATA, "FD001")
+    snapshot = json.loads((ROOT / "artifacts" / "work_orders_FD001.json").read_text())
+    pick = next(o for o in snapshot if [e[2] for e in o["history"]] == ["HIGH", "CRITICAL"])
+    unit, (opened, escalated) = pick["unit"], [e[0] for e in pick["history"]]
+    history = rows(test[test["unit"] == unit])
+    post = lambda c, r: c.post(f"/fleets/FD001/engines/{unit}/readings", json=r).json()
+    for r in history:
+        state = post(client, r)
+        if r["cycle"] == opened:
+            break
+    base = f"WO-FD001-{unit:03d}-L1"
+    wo = state["work_order"]
+    assert wo["wo_id"] == base and wo["severity"] == "HIGH" and wo["status"] == "open"
+    assert wo["equipment_id"] == f"FD001-{unit:03d}" and wo["required_by_cycle"] >= opened
+    taken = client.post(f"/work-orders/{base}/acknowledge", json={"technician": "t"}).json()
+    assert taken["status"] == "acknowledged"
+    assert client.post(f"/work-orders/{base}/acknowledge", json={"technician": "t"}).status_code == 409
+    nff = client.post(f"/work-orders/{base}/close", json={"technician": "t", "finding": "borescope clean",
+                                                         "outcome": "no_fault_found"}).json()
+    assert nff["status"] == "closed" and nff["closure"]["outcome"] == "no_fault_found"
+    for r in [r for r in history if opened < r["cycle"] < escalated]:  # muted: still HIGH, nothing new
+        state = post(client, r)
+        assert state["life"] == 1 and state["work_order"]["wo_id"] == base and state["work_order"]["status"] == "closed"
+    state = post(client, next(r for r in history if r["cycle"] == escalated))
+    assert state["work_order"]["wo_id"] == base + "-R" and state["work_order"]["severity"] == "CRITICAL"
+    assert ("work_order.opened", base + "-R") in [(e["event"], e["work_order"]["wo_id"]) for e in api._events]
+    assert client.post(f"/work-orders/{base}-R/close", json={"technician": "t", "finding": "HPC erosion"}).json()[
+        "closure"]["outcome"] == "repaired"
+    before = {"orders": client.get("/live/work-orders?status=all").json(), "live": client.get("/fleets/FD001/live").json()}
+    assert [o["wo_id"] for o in before["orders"]] == [base + "-R", base] and before["live"][0]["life"] == 2
+
+    api._live.clear(), api._live_orders.clear(), api._served.clear()  # restart
+    with TestClient(api.app) as restarted:
+        assert {"orders": restarted.get("/live/work-orders?status=all").json(),
+                "live": restarted.get("/fleets/FD001/live").json()} == before
+
+
+def test_exceptions_wait_in_the_human_review_queue(client):
+    _, test = load_subset(DATA, "FD001")
+    engine = test[test["unit"] == 1].copy()
+    engine.loc[engine.index[-1], SENSORS[:12]] = np.nan  # the bus fails on the latest cycle
+    for r in rows(engine):
+        client.post("/fleets/FD001/engines/1/readings", json=r)
+    queue = client.get("/live/reviews").json()
+    assert queue[0]["code"] == "E0" and queue[0]["unit"] == 1 and queue[0]["cycle"] == int(engine["cycle"].max())
+    named = queue[0]["suspect_sensors"]  # the blank sensors are named for the technician
+    assert len(named) >= 5 and set(named) <= set(SENSORS[:12])
+
+
+def test_a_non_finite_model_output_is_never_acted_on(client, monkeypatch):
+    """A model returning NaN is treated as unavailable (E3): no estimate is reported and nothing crashes."""
+    import pm.serving
+    _, test = load_subset(DATA, "FD001")
+    history = rows(test[test["unit"] == 1])[:12]
+    for r in history[:-1]:
+        client.post("/fleets/FD001/engines/1/readings", json=r)
+    monkeypatch.setattr(pm.serving, "lgb_predict", lambda model, F, **kw: np.full(len(F), np.nan))
+    state = client.post("/fleets/FD001/engines/1/readings", json=history[-1]).json()
+    assert state["rul_estimate"] is None and state["rul_interval_90"] is None and state["work_order"] is None
+    assert any(r["code"] == "E3" for r in client.get("/live/reviews").json())
+
+
+def test_streaming_latency_stays_within_budget(client):
+    """A regression guard on computing performance: the median streamed reading stays well under a second on
+    a laptop (it is about 0.1 s), including the 'why' computed for HIGH/CRITICAL engines."""
+    engine, crit = critical_engine()
+    times = []
+    for r in rows(engine):
+        t0 = time.perf_counter()
+        client.post(f"/fleets/FD001/engines/{int(crit['unit'])}/readings", json=r)
+        times.append(time.perf_counter() - t0)
+    assert np.median(times[5:]) < 0.5 and np.percentile(times[5:], 95) < 1.5, (np.median(times), max(times))
+
+
+def test_untrusted_data_goes_to_a_human(client):
+    _, test = load_subset(DATA, "FD001")
+    engine = test[test["unit"] == 1].copy()
+    engine.loc[engine.index[-1], SENSORS[:12]] = np.nan  # a sensor-bus failure on the latest cycle
+    out = client.post("/fleets/FD001/assess", json={"readings": rows(engine)}).json()
+    assert not out["data_ok"] and any(r.startswith("E0") for r in out["reviews"])
+
+
+def test_snapshot_work_order_lifecycle(client):
+    critical = client.get("/fleets/FD001/work-orders", params={"severity": "critical"}).json()
+    assert critical and all(wo["severity"] == "CRITICAL" and wo["status"] == "open" for wo in critical)
+    wo_id = critical[0]["wo_id"]
+    assert client.post(f"/work-orders/{wo_id}/close", json={"technician": "x", "finding": "y"}).json()["status"] == "closed"
+    assert client.post(f"/work-orders/{wo_id}/close", json={"technician": "x", "finding": "y"}).status_code == 409
+
+
+def test_api_key_when_configured(client, monkeypatch):
+    monkeypatch.setenv("TELIPORT_API_KEY", "s3cret")
+    assert client.get("/health").status_code == 200                       # liveness stays open
+    assert client.get("/fleets").status_code == 401
+    assert client.get("/fleets", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert client.get("/fleets", headers={"X-API-Key": "s3cret"}).status_code == 200
+
+
+def test_input_validation(client):
+    assert client.get("/fleets/FD009/work-orders").status_code == 404
+    reading = {"cycle": 1, "op1": 0.0, "op2": 0.0, "op3": 100.0}
+    assert client.post("/fleets/FD001/assess", json={"readings": [reading, reading]}).status_code == 422
+    assert client.post("/fleets/FD001/assess", json={"readings": []}).status_code == 422
+    assert client.post("/fleets/FD001/engines/1/readings", json={**reading, "cycle": 0}).status_code == 422
+
+
+def test_served_model_follows_promotion_and_rollback(tmp_path, monkeypatch):
+    """In a scratch registry: a second version promoted is served at once, and a rollback restores the first."""
+    import mlflow
+    from fastapi.testclient import TestClient
+    import api
+    from pm import registry
+    monkeypatch.setattr(registry, "STORE", tmp_path / "mlops")
+    monkeypatch.setattr(api, "CLOSURES", tmp_path / "closures.json")  # its readings go to a scratch store too
+    for cache in ("_served", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db"):
+        monkeypatch.setattr(api, cache, {})
+    monkeypatch.setattr(api, "ALIAS_TTL", 0.0)  # production re-reads the alias every 5 s; here at once
+    client = registry.setup("teliport-pm")
+    with mlflow.start_run():
+        v1 = registry.register_bundle(ROOT / "serving" / "FD001.pkl", "fleet-FD001", {})
+        registry.promote(client, "fleet-FD001", v1)
+        http = TestClient(api.app)
+        assert http.get("/health").json()["champion_versions"]["FD001"] == v1
+        v2 = registry.register_bundle(ROOT / "serving" / "FD001.pkl", "fleet-FD001", {})
+        registry.promote(client, "fleet-FD001", v2)
+    engine, crit = critical_engine()
+    first = rows(engine)[0]
+    assert http.post("/fleets/FD001/engines/1/readings", json=first).json()["work_order"] is None
+    assert api._served["FD001"][1] == v2
+    registry.rollback(client, "fleet-FD001", "test")
+    http.post("/fleets/FD001/engines/2/readings", json=first)
+    assert api._served["FD001"][1] == v1
+    # the registered model also works through MLflow's standard pyfunc interface
+    out = mlflow.pyfunc.load_model("models:/fleet-FD001@champion").predict(rows(engine))
+    assert out[0]["level"] == crit["level"] and abs(out[0]["rul_estimate"] - crit["pred"]) < 0.06
+
+
+def test_challenger_scores_in_shadow_before_promotion(tmp_path, monkeypatch):
+    """In a scratch registry: a version given the 'challenger' alias scores every reading beside the champion,
+    only the champion's answer is served, the comparison is reported, and promotion ends the shadow."""
+    import mlflow
+    from fastapi.testclient import TestClient
+    import api
+    from pm import registry
+    monkeypatch.setattr(registry, "STORE", tmp_path / "mlops")
+    monkeypatch.setattr(api, "CLOSURES", tmp_path / "closures.json")
+    for cache in ("_served", "_shadow", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db"):
+        monkeypatch.setattr(api, cache, {})
+    monkeypatch.setattr(api, "ALIAS_TTL", 0.0)
+    client = registry.setup("teliport-pm")
+    with mlflow.start_run():
+        v1 = registry.register_bundle(ROOT / "serving" / "FD001.pkl", "fleet-FD001", {})
+        registry.promote(client, "fleet-FD001", v1)
+        v2 = registry.register_bundle(ROOT / "serving" / "FD001.pkl", "fleet-FD001", {"role": "challenger"})
+    registry.set_challenger(client, "fleet-FD001", v2)
+    http = TestClient(api.app)
+    engine, _ = critical_engine()
+    for r in rows(engine)[:15]:
+        state = http.post("/fleets/FD001/engines/5/readings", json=r).json()
+    assert state["model_version"] and api._served["FD001"][1] == v1  # the champion answers
+    report = http.get("/fleets/FD001/shadow").json()[v2]
+    assert report["champion"] == v1 and report["readings"] == 15
+    assert report["mean_abs_rul_difference"] == 0.0 and report["same_level_share"] == 1.0  # the same weights
+    registry.promote(client, "fleet-FD001", v2)  # out of shadow into service
+    assert registry.alias_version(client, "fleet-FD001", "challenger") is None
+    http.post("/fleets/FD001/engines/5/readings", json=rows(engine)[15])
+    assert http.get("/fleets/FD001/shadow").json()[v2]["readings"] == 15  # no longer shadowed

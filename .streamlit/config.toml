@@ -1,0 +1,5 @@
+[client]
+toolbarMode = "viewer"  # no Deploy button or developer menu in demos
+
+[browser]
+gatherUsageStats = false

@@ -1,0 +1,69 @@
+"""Every triage-agent rule, one test each."""
+from pm.agent import AgentConfig, TriageAgent
+
+HEALTHY = dict(rul_hat=120.0, rul_lo=100.0, rul_hi=125.0, health=0.5, alarm=False)
+
+
+def step(agent, cycle, unit=1, **kw):
+    args = {**HEALTHY, **kw}
+    return agent.step(unit, cycle, args["rul_hat"], args["rul_lo"], args["rul_hi"], args["health"], args["alarm"],
+                      data_ok=kw.get("data_ok", True))
+
+
+def test_levels_follow_the_lower_bound():
+    assert step(TriageAgent(), 1) == "NORMAL"
+    assert step(TriageAgent(), 1, alarm=True) == "WATCH"
+    assert step(TriageAgent(), 1, rul_hat=60, rul_lo=40, rul_hi=80) == "HIGH"
+    assert step(TriageAgent(), 1, rul_hat=25, rul_lo=15, rul_hi=35) == "CRITICAL"
+
+
+def test_one_work_order_per_engine_escalates_in_place():
+    agent = TriageAgent()
+    step(agent, 1, rul_hat=60, rul_lo=38, rul_hi=80)
+    step(agent, 2, rul_hat=20, rul_lo=12, rul_hi=30)
+    step(agent, 3, rul_hat=18, rul_lo=10, rul_hi=28)
+    assert len(agent.work_orders) == 1
+    wo = agent.work_orders[1]
+    assert [event for _, event, _ in wo.history] == ["OPENED", "ESCALATED"]
+    assert (wo.severity, wo.priority, wo.due_in_cycles) == ("CRITICAL", "P1", 0)
+
+
+def test_critical_never_steps_down_without_a_human():
+    agent = TriageAgent()
+    step(agent, 1, rul_hat=20, rul_lo=10, rul_hi=30)
+    for cycle in range(2, 20):
+        assert step(agent, cycle) == "CRITICAL"
+
+
+def test_high_steps_down_only_after_calm_cycles():
+    agent = TriageAgent(AgentConfig(deescalate_after=5))
+    step(agent, 1, rul_hat=60, rul_lo=38, rul_hi=80)
+    levels = [step(agent, cycle) for cycle in range(2, 8)]
+    assert levels == ["HIGH"] * 4 + ["NORMAL", "NORMAL"]
+
+
+def test_untrusted_data_holds_the_level_and_goes_to_a_human():
+    agent = TriageAgent()
+    step(agent, 1, alarm=True)
+    for cycle in range(2, 6):  # the model now says CRITICAL, but on data the gate rejected
+        assert step(agent, cycle, rul_hat=5, rul_lo=1, rul_hi=10, data_ok=False) == "WATCH"
+    assert not agent.work_orders
+    assert [r[2] for r in agent.reviews] == ["E0 data-quality check failed"]  # one review per episode
+
+
+def test_model_outage_holds_level_and_falls_back_to_the_fixed_interval():
+    agent = TriageAgent(AgentConfig(fixed_interval=100))
+    assert step(agent, 90) == "NORMAL"
+    assert step(agent, 95, rul_hat=None) == "NORMAL"   # outage, engine still young
+    assert step(agent, 100, rul_hat=None) == "HIGH"    # outage, engine reached the service age
+    wo = agent.work_orders[1]
+    assert wo.rule.startswith("R5") and wo.rul_estimate is None
+    assert any(r[2].startswith("E3") for r in agent.reviews)
+
+
+def test_conflicting_or_uncertain_calls_go_to_a_human():
+    agent = TriageAgent()
+    step(agent, 1, unit=1, rul_hat=110, rul_lo=90, rul_hi=125, health=20.0)  # T² alarming, RUL model calm
+    step(agent, 1, unit=2, rul_hat=60, rul_lo=10, rul_hi=95)                  # band 85 cycles wide on a CRITICAL
+    reasons = {u: r for u, _, r in agent.reviews}
+    assert reasons[1].startswith("E1") and reasons[2].startswith("E2")

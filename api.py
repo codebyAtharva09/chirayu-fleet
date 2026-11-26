@@ -1,0 +1,478 @@
+"""Maintenance API: the interface a fleet's telematics gateway, a CMMS (maintenance management system) or a
+technician's app calls.
+
+    uvicorn api:app --port 8000          # docs at http://127.0.0.1:8000/docs
+
+- Streaming: a gateway posts each engine's readings one cycle at a time; the agent triages the engine and
+  opens or escalates its work order automatically.
+- Work-order lifecycle, as in a CMMS: open -> acknowledged -> closed with an outcome code. "repaired" marks the
+  engine serviced, and its next readings start a new life; "no_fault_found" records a false alarm, keeps the
+  engine monitored and mutes the order, which is raised again (id suffix -R) only if the engine gets worse.
+- Shadow scoring: a version given the registry alias "challenger" scores every reading beside the champion;
+  only the champion's answer is served, and /fleets/{fleet}/shadow compares the two before any promotion.
+- Exceptions the agent will not decide alone (untrusted data, conflicting signals, a band too wide, the model
+  unavailable) wait in a human review queue with their reason codes.
+- Every accepted reading is stored (SQLite, next to the CMMS closures), so a restarted service rebuilds each
+  engine's life, triage state and work order before it takes new readings.
+- Fleet snapshot: work orders from the latest pipeline run over the official test fleets.
+- Every answer comes from the fleet's champion version in the MLflow registry; a promotion or rollback
+  there changes what is served on the next request.
+"""
+import json
+import os
+import sqlite3
+import threading
+import time
+import urllib.request
+from collections import deque
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+import pandas as pd
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from pm import registry
+from pm.config import SENSORS, SETTINGS, SUBSETS
+from pm.agent import LEVELS
+from pm.schema import Reading  # one engine cycle; the registered MLflow models validate the same schema
+from pm.serving import EngineStream
+
+ROOT = Path(__file__).resolve().parent
+ARTIFACTS = ROOT / "artifacts"
+CLOSURES = Path(os.environ.get("CMMS_STORE", ROOT / "cmms" / "closures.json"))
+
+def require_key(request: Request, x_api_key: str | None = Header(default=None)):
+    """With TELIPORT_API_KEY set, every endpoint but /health needs the X-API-Key header."""
+    key = os.environ.get("TELIPORT_API_KEY")
+    if key and request.url.path != "/health" and x_api_key != key:
+        raise HTTPException(401, "missing or wrong X-API-Key")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    restore()
+    yield
+
+
+app = FastAPI(title="Self-Healing Fleet maintenance API", dependencies=[Depends(require_key)], lifespan=lifespan,
+              description="Streaming triage, automatic work orders, technician closure, registry-backed models.")
+
+class Engine(BaseModel):
+    unit: int = Field(1, ge=1, description="engine id, used in the work order id")
+    readings: list[Reading] = Field(min_length=1, description="the engine's cycles so far, any order")
+
+
+class Closure(BaseModel):
+    technician: str = Field(min_length=1)
+    finding: str = Field(min_length=1, description="what the inspection found, e.g. 'HPC blade erosion'")
+    outcome: Literal["repaired", "no_fault_found"] = Field(
+        "repaired", description="close-out code: repaired (the engine was serviced and starts a new life) or "
+                                "no_fault_found (a false alarm: the engine stays monitored)")
+    action_taken: str = "component replaced"
+
+
+class Acknowledgement(BaseModel):
+    technician: str = Field(min_length=1)
+    note: str = ""
+
+
+ALIAS_TTL = 5.0   # seconds between checks of a fleet's champion alias (a rollback is served within this)
+_clients = {}     # registry store -> MlflowClient, connected once
+_aliases = {}     # (store, fleet) -> (champion version, time checked)
+_fleets = {}      # store -> (fleet names, time checked)
+_served = {}      # fleet -> (FleetModel, registry version)
+_shadow = {}      # fleet -> (FleetModel, registry version) of the challenger scoring in shadow
+_live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state": last assessment}
+_live_orders = {}  # wo_id -> work order raised from the stream
+_events = deque(maxlen=500)  # recent work-order events, newest last
+_db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
+
+
+def notify(event, order):
+    """Record a work-order event and, with TELIPORT_WEBHOOK_URL set, push it there (Slack, SMS gateway, CMMS)
+    from a background thread, so a slow receiver never delays triage."""
+    payload = {"event": event, "at": datetime.now().isoformat(timespec="seconds"), "work_order": order}
+    _events.append(payload)
+    url = os.environ.get("TELIPORT_WEBHOOK_URL")
+    if url:
+        threading.Thread(target=push, args=(url, payload), daemon=True).start()
+
+
+def push(url, payload):
+    request = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(request, timeout=3).close()
+    except (OSError, ValueError) as err:  # unreachable or refused: keep serving, but leave a trace
+        _events.append({"event": "webhook.failed", "at": datetime.now().isoformat(timespec="seconds"),
+                        "work_order": payload["work_order"]["wo_id"], "error": str(err)})
+
+
+def champion_version(subset, alias="champion"):
+    """The fleet's champion (or challenger) version: one registry connection per store, the alias re-read
+    every ALIAS_TTL s."""
+    store = str(registry.STORE)
+    if store not in _clients:
+        _clients[store] = registry.setup("teliport-pm")
+    version, checked = _aliases.get((store, subset, alias), (None, float("-inf")))
+    if time.monotonic() - checked >= ALIAS_TTL:
+        version = registry.alias_version(_clients[store], f"fleet-{subset}", alias)
+        _aliases[(store, subset, alias)] = (version, time.monotonic())
+    return version
+
+
+def challenger_model(subset):
+    """The fleet's challenger in shadow, or None (no challenger alias, or it is the champion already)."""
+    version = champion_version(subset, "challenger")
+    if version is None or version == champion_version(subset):
+        return None
+    if _shadow.get(subset, (None, None))[1] != version:
+        registry.setup("teliport-pm")
+        _shadow[subset] = (registry.load_fleet(f"fleet-{subset}", alias="challenger")[0], version)
+    return _shadow[subset]
+
+
+def fleet_model(subset):
+    """The fleet's champion from the registry, reloaded whenever the champion alias moves."""
+    check_fleet(subset)
+    version = champion_version(subset)
+    if version is None:
+        raise HTTPException(404, f"no deployed model for {subset}; run the pipeline first")
+    if _served.get(subset, (None, None))[1] != version:
+        registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
+        _served[subset] = registry.load_fleet(f"fleet-{subset}")
+    return _served[subset]
+
+
+def fleet_names():
+    """The C-MAPSS fleets plus every fleet onboarded since (any registered fleet-<name> model), re-read from
+    the registry every ALIAS_TTL seconds rather than on every reading."""
+    store = str(registry.STORE)
+    if store not in _clients:
+        _clients[store] = registry.setup("teliport-pm")
+    names, checked = _fleets.get(store, (None, float("-inf")))
+    if time.monotonic() - checked >= ALIAS_TTL:
+        onboarded = [m.name[len("fleet-"):] for m in _clients[store].search_registered_models("name LIKE 'fleet-%'")]
+        names = list(dict.fromkeys([*SUBSETS, *sorted(onboarded)]))
+        _fleets[store] = (names, time.monotonic())
+    return names
+
+
+def check_fleet(subset):
+    if not subset.isalnum() or subset not in fleet_names():
+        raise HTTPException(404, f"unknown fleet {subset}; one of {', '.join(fleet_names())}")
+
+
+def artifacts_of(subset):
+    """Where a fleet's pipeline results live: artifacts/ for C-MAPSS, artifacts/fleets/<name>/ once onboarded."""
+    return ARTIFACTS if subset in SUBSETS else ARTIFACTS / "fleets" / subset
+
+
+def closures():
+    return json.loads(CLOSURES.read_text()) if CLOSURES.exists() else {}
+
+
+def acknowledgements():
+    path = CLOSURES.with_name("acknowledgements.json")
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def telemetry():
+    """The store of every accepted reading, beside the closures (so CMMS_STORE moves both): one connection per
+    store, shared by the request threads under a lock."""
+    path = CLOSURES.with_name("telemetry.db")
+    if path not in _db:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(path, check_same_thread=False)
+        con.execute("PRAGMA journal_mode=WAL")  # with synchronous=NORMAL: survives a crash of the service
+        con.execute("PRAGMA synchronous=NORMAL")
+        con.execute("CREATE TABLE IF NOT EXISTS readings (fleet TEXT, unit INTEGER, life INTEGER, cycle INTEGER, "
+                    "reading TEXT, PRIMARY KEY (fleet, unit, life, cycle))")
+        con.execute("CREATE TABLE IF NOT EXISTS orders (wo_id TEXT PRIMARY KEY, work_order TEXT)")
+        con.execute("CREATE TABLE IF NOT EXISTS shadow (fleet TEXT, unit INTEGER, life INTEGER, cycle INTEGER, "
+                    "champion TEXT, challenger TEXT, champion_rul REAL, challenger_rul REAL, champion_level TEXT, "
+                    "challenger_level TEXT)")
+        _db[path] = con
+    return _db[path]
+
+
+def record(subset, unit, life, reading):
+    with _db_lock, telemetry() as con:  # commits on leaving
+        con.execute("INSERT INTO readings VALUES (?, ?, ?, ?, ?)",
+                    (subset, unit, life, reading["cycle"], json.dumps(reading)))
+
+
+def save_order(order):
+    with _db_lock, telemetry() as con:
+        con.execute("INSERT OR REPLACE INTO orders VALUES (?, ?)", (order["wo_id"], json.dumps(order)))
+
+
+def live_order(subset, unit, life, state, version):
+    """The streamed engine's work order with its fleet-wide id, or None. After a no-fault-found closure the
+    order stays muted; if the engine then reaches a higher severity it is raised again as <id>-R."""
+    order = state["work_order"]
+    if not order:
+        return None
+    wo_id = f"WO-{subset}-{unit:03d}-L{life}"
+    nff = closures().get(wo_id)
+    if nff and nff.get("outcome") == "no_fault_found" and LEVELS.index(order["severity"]) > LEVELS.index(nff["severity"]):
+        wo_id += "-R"
+    return {**order, "wo_id": wo_id, "fleet": subset, "life": life, "registry_version": version,
+            "rul_drivers": state["rul_drivers"]}
+
+
+def life_over(subset, unit, life, closed):
+    """A life ends when a technician closes one of its orders as repaired."""
+    base = f"WO-{subset}-{unit:03d}-L{life}"
+    return any(closed.get(i, {}).get("outcome", "repaired") == "repaired" for i in (base, base + "-R") if i in closed)
+
+
+def restore():
+    """After a restart: replay every stored life of every streamed engine on its fleet's champion, so engines,
+    work orders and lives continue where they were. A life whose work order a technician closed is over; the
+    engine waits for the first reading of its next life."""
+    with _db_lock:
+        rows = telemetry().execute("SELECT fleet, unit, life, reading FROM readings "
+                                   "ORDER BY fleet, unit, life, cycle").fetchall()
+        stored = telemetry().execute("SELECT work_order FROM orders ORDER BY rowid").fetchall()
+    for (order,) in stored:  # the orders exactly as they stood, including closed and muted ones
+        order = json.loads(order)
+        _live_orders[order["wo_id"]] = order
+    lives = {}
+    for subset, unit, life, reading in rows:
+        lives.setdefault((subset, unit), {}).setdefault(life, []).append(json.loads(reading))
+    closed = closures()
+    for (subset, unit), by_life in lives.items():
+        try:
+            fleet, version = fleet_model(subset)
+        except HTTPException:  # the fleet is no longer deployed: keep its readings, serve nothing for it
+            continue
+        for life, history in sorted(by_life.items()):
+            stream = EngineStream(fleet, unit)
+            state = stream.replay(history)
+            order = live_order(subset, unit, life, state, version)
+            if order:  # a store written before orders were kept: rebuild the order from the replay
+                state["work_order"] = with_status(_live_orders.setdefault(order["wo_id"], order))
+            _live[(subset, unit)] = {"life": life, "stream": stream, "state": state}
+        if life_over(subset, unit, life, closed):
+            _live[(subset, unit)] = {"life": life + 1, "stream": None, "state": None}
+
+
+def save_closure(wo, closure):
+    """Close-out records carry the outcome and the severity at closure: the feedback a recalibration needs
+    (confirmed failures and false alarms) and what a muted order is compared against."""
+    store = closures()
+    store[wo["wo_id"]] = {**closure.model_dump(), "severity": wo["severity"],
+                          "closed_at": datetime.now().isoformat(timespec="seconds")}
+    CLOSURES.parent.mkdir(parents=True, exist_ok=True)
+    CLOSURES.write_text(json.dumps(store, indent=2))
+
+
+def with_status(wo):
+    closed, acked = closures(), acknowledgements()
+    status = "closed" if wo["wo_id"] in closed else "acknowledged" if wo["wo_id"] in acked else "open"
+    return {**wo, "status": status, "acknowledgement": acked.get(wo["wo_id"]), "closure": closed.get(wo["wo_id"])}
+
+
+def snapshot_orders(subset):
+    path = artifacts_of(subset) / f"work_orders_{subset}.json"
+    if not path.exists():
+        raise HTTPException(404, f"no work orders for {subset}; run the pipeline first")
+    return [with_status(wo) for wo in json.loads(path.read_text())]
+
+
+def wanted(wo, status):
+    """status filter: "open" means not yet closed (acknowledged orders included), or "closed", or "all"."""
+    return status == "all" or (wo["status"] != "closed" if status == "open" else wo["status"] == status)
+
+
+def find(wo_id):
+    if wo_id in _live_orders:
+        return with_status(_live_orders[wo_id])
+    for subset in fleet_names():
+        if (artifacts_of(subset) / f"work_orders_{subset}.json").exists():
+            for wo in snapshot_orders(subset):
+                if wo["wo_id"] == wo_id:
+                    return wo
+    raise HTTPException(404, f"work order {wo_id} not found")
+
+
+def frame(readings):
+    df = pd.DataFrame([r.model_dump() for r in readings])[["cycle", *SETTINGS, *SENSORS]]
+    if df["cycle"].duplicated().any():
+        raise HTTPException(422, "duplicate cycles in readings")
+    return df
+
+
+CODE_VERSION = registry.code_version()  # hash of the pipeline code this service runs
+
+
+@app.get("/health")
+def health():
+    """Liveness plus provenance: the champion version per fleet, the code each served model was built from,
+    and the code this service runs."""
+    served = {s: champion_version(s) for s in fleet_names()}
+    return {"status": "ok", "champion_versions": {s: v for s, v in served.items() if v},
+            "served_models": {s: m.version for s, (m, _) in _served.items()}, "service_code_version": CODE_VERSION,
+            "live_engines": len(_live), "live_work_orders": len(_live_orders)}
+
+
+@app.get("/fleets")
+def fleets():
+    out = {}
+    for subset in fleet_names():
+        path = artifacts_of(subset) / f"test_predictions_{subset}.csv"
+        if path.exists():
+            preds = pd.read_csv(path)
+            out[subset] = {"engines": len(preds), "levels": preds["level"].value_counts().to_dict(),
+                           "open_work_orders": sum(wo["status"] != "closed" for wo in snapshot_orders(subset))}
+    return out
+
+
+@app.get("/fleets/{subset}/work-orders")
+def list_work_orders(subset: str, severity: str | None = None, status: str = "open"):
+    """Work orders on the official test fleet as the latest pipeline run left it."""
+    check_fleet(subset)
+    return [wo for wo in snapshot_orders(subset) if (severity is None or wo["severity"] == severity.upper())
+            and wanted(wo, status)]
+
+
+@app.get("/work-orders/{wo_id}")
+def get_work_order(wo_id: str):
+    return find(wo_id)
+
+
+@app.post("/work-orders/{wo_id}/acknowledge")
+def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
+    """A technician takes the order: it stays open for the agent (it can still escalate) but is now owned."""
+    wo = find(wo_id)
+    if wo["status"] != "open":
+        raise HTTPException(409, f"{wo_id} is {wo['status']}")
+    path, store = CLOSURES.with_name("acknowledgements.json"), acknowledgements()
+    store[wo_id] = {**ack.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(store, indent=2))
+    taken = find(wo_id)
+    notify("work_order.acknowledged", taken)
+    return taken
+
+
+@app.post("/work-orders/{wo_id}/close")
+def close_work_order(wo_id: str, closure: Closure):
+    """A technician closes the order with an outcome code. "repaired" marks a streamed engine serviced: its
+    next readings start a new life with a fresh history, as after an overhaul. "no_fault_found" leaves the
+    engine in service and monitored; its order stays muted unless the engine gets worse."""
+    wo = find(wo_id)
+    if wo["status"] == "closed":
+        raise HTTPException(409, f"{wo_id} is already closed")
+    save_closure(wo, closure)
+    if wo_id in _live_orders and closure.outcome == "repaired":
+        engine = _live[(_live_orders[wo_id]["fleet"], wo["unit"])]
+        engine.update(life=engine["life"] + 1, stream=None, state=None, shadow=None)
+    closed = find(wo_id)
+    notify("work_order.closed", closed)
+    return closed
+
+
+@app.post("/fleets/{subset}/assess")
+def assess(subset: str, engine: Engine):
+    """Triage one engine from its full history, without storing anything."""
+    fleet, _ = fleet_model(subset)
+    return fleet.assess(frame(engine.readings), unit=engine.unit)
+
+
+@app.post("/fleets/{subset}/engines/{unit}/readings")
+def stream_reading(subset: str, unit: int, reading: Reading):
+    """The telematics path: one new cycle for one engine. The agent triages the new cycle in the context of
+    the engine's whole current life and opens or escalates its work order automatically."""
+    fleet, version = fleet_model(subset)
+    engine = _live.setdefault((subset, unit), {"life": 1, "stream": None, "state": None})
+    stream = engine["stream"]
+    if stream and reading.cycle != stream.rows[-1]["cycle"] + 1:
+        raise HTTPException(409, f"expected cycle {stream.rows[-1]['cycle'] + 1} for engine {unit}, got {reading.cycle}")
+    if stream is None or stream.fleet is not fleet:  # new life, or a new champion: rebuild on the served model
+        history = stream.rows if stream else []
+        stream = engine["stream"] = EngineStream(fleet, unit)
+        stream.replay(history)
+    state = stream.add(reading.model_dump())
+    record(subset, unit, engine["life"], reading.model_dump())
+    shadow = challenger_model(subset)
+    if shadow:  # the challenger sees the same history; its answer is logged, never served
+        challenger, c_version = shadow
+        twin = engine.get("shadow")
+        if twin is None or twin.fleet is not challenger:
+            twin = engine["shadow"] = EngineStream(challenger, unit)
+            twin.replay(stream.rows[:-1])
+        guess = twin.add(reading.model_dump())
+        with _db_lock, telemetry() as con:
+            con.execute("INSERT INTO shadow VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (subset, unit, engine["life"], reading.cycle, version, c_version, state["rul_estimate"],
+                         guess["rul_estimate"], state["level"], guess["level"]))
+    order = live_order(subset, unit, engine["life"], state, version)
+    if order and order["wo_id"] in closures():  # closed as no fault found: muted, kept as it was closed
+        state["work_order"] = with_status(_live_orders.get(order["wo_id"], order))
+    elif order:
+        before = _live_orders.get(order["wo_id"])
+        _live_orders[order["wo_id"]] = order
+        save_order(order)
+        state["work_order"] = with_status(order)
+        if before is None:
+            notify("work_order.opened", state["work_order"])
+        elif before["severity"] != order["severity"]:
+            notify("work_order.escalated", state["work_order"])
+    engine["state"] = state
+    return {"unit": unit, "life": engine["life"], **state}
+
+
+@app.get("/live/work-orders")
+def live_work_orders(status: str = "open"):
+    """Work orders raised from the stream, newest first: the technicians' queue."""
+    orders = [with_status(wo) for wo in reversed(list(_live_orders.values()))]
+    return [wo for wo in orders if wanted(wo, status)]
+
+
+@app.get("/fleets/{subset}/shadow")
+def shadow_report(subset: str):
+    """Champion vs challenger on the same live readings, per challenger version scored in shadow."""
+    check_fleet(subset)
+    with _db_lock:
+        rows = telemetry().execute("SELECT champion, challenger, champion_rul, challenger_rul, champion_level, "
+                                   "challenger_level FROM shadow WHERE fleet = ?", (subset,)).fetchall()
+    report = {}
+    for champion, challenger, a, b, la, lb in rows:
+        r = report.setdefault(challenger, {"champion": champion, "readings": 0, "diffs": [], "same_level": 0})
+        r["readings"] += 1
+        r["same_level"] += la == lb
+        if a is not None and b is not None:
+            r["diffs"].append(abs(a - b))
+    return {v: {"champion": r["champion"], "readings": r["readings"],
+                "mean_abs_rul_difference": round(sum(r["diffs"]) / len(r["diffs"]), 2) if r["diffs"] else None,
+                "max_abs_rul_difference": round(max(r["diffs"]), 2) if r["diffs"] else None,
+                "same_level_share": round(r["same_level"] / r["readings"], 3)} for v, r in report.items()}
+
+
+@app.get("/live/reviews")
+def review_queue():
+    """The human review queue: every exception the agent refused to decide alone, newest first, with its
+    reason code (E0 untrusted data, E1 conflicting signals, E2 band too wide, E3 model unavailable)."""
+    queue = [{"fleet": fleet, "unit": unit, "life": e["life"], "cycle": cycle, "code": reason[:2], "reason": reason,
+              "suspect_sensors": e["stream"].suspects.get(cycle, []) if reason.startswith("E0") else []}
+             for (fleet, unit), e in _live.items() if e["stream"] for u, cycle, reason in e["stream"].agent.reviews]
+    return sorted(queue, key=lambda r: r["cycle"], reverse=True)
+
+
+@app.get("/notifications")
+def notifications(limit: int = 50):
+    """Recent work-order events (opened, escalated, closed), newest first."""
+    return list(reversed(_events))[:limit]
+
+
+@app.get("/fleets/{subset}/live")
+def live(subset: str):
+    """Every streamed engine of the fleet as it stands now."""
+    check_fleet(subset)
+    return [{"unit": unit, "life": e["life"], "cycles": len(e["stream"].rows) if e["stream"] else 0,
+             **({k: e["state"][k] for k in ("level", "rul_estimate", "rul_interval_90", "data_ok")} if e["state"] else {})}
+            for (fleet, unit), e in sorted(_live.items()) if fleet == subset]
