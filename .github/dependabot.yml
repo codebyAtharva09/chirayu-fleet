@@ -1,0 +1,11 @@
+# Weekly notice of new versions of the pinned Python packages and of the CI actions
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
