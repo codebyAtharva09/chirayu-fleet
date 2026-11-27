@@ -14,7 +14,7 @@ results and registry are never touched. Every step checks its own outcome and st
  5 New fleet        a batch of FD003 engines dropped in the watch folder: drift by two tests -> retrain ->
                     gate on held-out engines -> promote -> canary check on the next failures
  6 Bad release      a deliberately broken model is force-promoted, caught and rolled back automatically
- 7 Live switch      a new release of the served fleet model is promoted; the running API switches to it
+ 7 Live switch      a re-release of the served fleet model is promoted; the running API switches to it
                     within seconds, and back again on rollback
  8 Restart          the API process is killed and restarted; engines, lives and orders come back
 """
@@ -32,6 +32,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from pm.data import default_data_dir
 
 ROOT = Path(__file__).resolve().parent
 PACE = 2.5
@@ -125,7 +127,7 @@ def wait_for_champion(api, fleet, version, limit=30):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=str(ROOT.parent / "data" / "CMAPSS"), help="folder with NASA's C-MAPSS files")
+    ap.add_argument("--data", default=str(default_data_dir()), help="folder with NASA's C-MAPSS files")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--pace", type=float, default=PACE, help="seconds of pause between steps")
     ap.add_argument("--dashboard", action="store_true", help="also start the dashboard on the demo's API")
@@ -242,11 +244,11 @@ def main():
         expect(drill["rolled_back"], "the broken release was not rolled back")
         say(f"broken model (feature columns misaligned): RMSE {drill['new_champion']:.1f} on the next failures vs "
             f"{drill['previous']:.1f} for the champion -> rolled back automatically, "
-            f"{outcome['timings_seconds']['bad_release_to_rollback']:.1f} s after it went live")
+            f"{outcome['timings_seconds']['bad_release_to_rollback']:.1f} s after the failed canary check")
         timings["bad release -> rolled back (s)"] = outcome["timings_seconds"]["bad_release_to_rollback"]
 
         # 7 ------------------------------------------------------------------------------------------------
-        step(7, "Live switch: a new release scores in shadow, then is promoted while the API runs", args.pace)
+        step(7, "Live switch: a re-released model scores in shadow, then is promoted while the API runs", args.pace)
         client = registry.setup("teliport-pm")
         before = registry.alias_version(client, "fleet-FD001", "champion")
         with mlflow.start_run(run_name="demo: new release of fleet-FD001"), contextlib.redirect_stderr(io.StringIO()):

@@ -581,6 +581,14 @@ def drift_demo(data_dir, client, reference="FD001", incoming="FD003", name=FLEET
         wass = pd.Series({c: wasserstein_distance(Fa[c].to_numpy()[~a_gate], Fb[c].to_numpy()[b_new]) / ref_sd[c]
                           for c in cols})
         pred_psi = psi(clip(champion.predict(Fa[~a_gate])), clip(champion.predict(Fb[b_new])))
+        # no-drift control: the same label-free tests on held-out engines of the reference fleet must stay quiet
+        ctrl_psi = pd.Series({c: psi(Fa[c].to_numpy()[~a_gate], Fa[c].to_numpy()[a_gate]) for c in cols})
+        ctrl_wass = pd.Series({c: wasserstein_distance(Fa[c].to_numpy()[~a_gate], Fa[c].to_numpy()[a_gate]) / ref_sd[c]
+                               for c in cols})
+        no_drift_control = {"compared": f"{reference} training engines vs {reference} held-out engines",
+                            "psi_over_0.2_share": float((ctrl_psi > 0.2).mean()),
+                            "wasserstein_over_0.1_share": float((ctrl_wass > 0.1).mean()),
+                            "label_free_trigger_fires": bool((ctrl_psi > 0.2).mean() >= RETRAIN_TRIGGER["drifted_feature_share"])}
         label_delay = estimated_vs_realised(champion, Fa[a_gate], ya[a_gate], Fb[b_new], yb[b_new], ub[b_new],
                                             b_tr.groupby("unit")["cycle"].max())
         trigger = {"drifted_feature_share": share, "error_ratio": ratio, "thresholds": RETRAIN_TRIGGER,
@@ -590,7 +598,9 @@ def drift_demo(data_dir, client, reference="FD001", incoming="FD003", name=FLEET
             "features_psi_over_0.2": int((psis > 0.2).sum()), "features_total": len(cols),
             "top_drifted": psis.head(5).round(2).to_dict(), "champion_error_on_new_fleet_realised": realised,
             "drift_tests": {"psi_over_0.2_share": share, "wasserstein_over_0.1_share": float((wass > 0.1).mean()),
-                            "prediction_psi": float(pred_psi)},
+                            "prediction_psi": float(pred_psi),
+                            "label_free_trigger_fires": bool(share >= RETRAIN_TRIGGER["drifted_feature_share"])},
+            "no_drift_control": no_drift_control,
             "label_delay": label_delay,
             "champion_error_own_holdout": baseline, "trigger": trigger, "model": name,
             "flow_engines": {"reference_gate": FLOW_ENGINES["reference_gate"], "incoming_gate": n_gate,

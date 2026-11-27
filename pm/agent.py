@@ -93,7 +93,6 @@ class TriageAgent:
                 self._upsert(unit, cycle, "HIGH", f"R5 fixed-interval fallback at {c.fixed_interval:g} cycles",
                              None, None, None, health, top_sensors, fault)
             return st["level"]
-        st["last_review"] = None
         level, rule = self.classify(rul_lo, alarm)
         self.stats["cycles"] += 1
         if level != st.get("raw", "NORMAL"):
@@ -104,6 +103,8 @@ class TriageAgent:
             self._review(unit, cycle, "E1 health alarm contradicts RUL model")
         if LEVELS.index(level) >= 2 and rul_hi - rul_lo > c.max_width:
             self._review(unit, cycle, "E2 interval too wide for an automatic call")
+        elif not (health >= c.conflict_health and rul_hat >= c.conflict_rul):
+            st["last_review"] = None  # the exception has cleared: a new one starts a new review episode
 
         cur = LEVELS.index(st["level"])
         new = LEVELS.index(level)

@@ -1,11 +1,11 @@
 # Model card — Self-Healing Fleet (predictive maintenance)
 
-Generated from the pipeline run of 2026-11-26T12:01:53 (MLflow run `67650e5ca9c14e9fa5f286afbffc1830`); every number below is read from that run's artifacts.
+Generated from the pipeline run of 2026-11-27T20:21:08 (MLflow run `8cef46e2cdd74a70b71dbacd7b5370cb`); every number below is read from that run's artifacts.
 
 ## What it is
 - **Purpose:** flag degrading engines early, estimate remaining useful life (RUL) with a calibrated 90% band, and open maintenance work orders automatically; humans handle exceptions and close CRITICAL orders.
 - **Models:** Hotelling T² health monitor (anomaly detection, no labels); LightGBM + CNN-GRU RUL blend; Mondrian conformal band; fault-mode fingerprint; rule-based triage agent (no LLM).
-- **Deployed versions:** `fleet-FD001` v8, `fleet-FD002` v8, `fleet-FD003` v8, `fleet-FD004` v8 (MLflow registry, alias `champion`).
+- **Deployed versions:** `fleet-FD001` v9, `fleet-FD002` v9, `fleet-FD003` v9, `fleet-FD004` v9 (MLflow registry, alias `champion`).
 - **Intended use:** decision support for fleet maintenance planners on engines of the kind it was trained on.
 - **Out of scope:** safety certification, engines or sensors unlike the training fleet without retraining, acting without the human exception path.
 
@@ -39,14 +39,14 @@ Generated from the pipeline run of 2026-11-26T12:01:53 (MLflow run `67650e5ca9c1
 - **Retraining flow** (fleet-expansion scenario on the registered model `rul-fleet`: an FD001-trained LightGBM meets FD003 engines; the served `fleet-FD00x` models use the same registry and aliases, and the API's switch on promotion or rollback is tested): drift on 44% of features and error ×1.39 fired the trigger; the challenger cut held-out FD003 RMSE 16.7 → 8.7 and was promoted; the canary check on the next batch of failures kept it; a deliberately broken release (RMSE 35.7) was rolled back automatically.
   Drift by two tests: PSI > 0.2 on 44% of features, Wasserstein distance > 0.1 reference spreads on 63%; the RUL predictions themselves shifted (PSI 0.12). PSI's 0.2 cut-off is an industry convention, hence the second test.
   Label delay: a new engine's error is known only when it fails (median 218 cycles later). A model of the champion's own error, trained on reference engines it never saw, estimated its RMSE on the new engines as they arrived at 10.8–11.9 by batch, against 10.5 on its own fleet; the realised RMSE, known only after the failures, was 11.8–15.9. The estimate under-reads the new fault mode, which is concept drift an error model cannot see from inputs; that is why the trigger acts on input drift and realised error, and the estimate is shown only as an early hint.
-  Trigger to new champion in 2 s (retraining included); a bad release rolled back 0.1 s after it went live.
+  Trigger to new champion in 3 s (retraining included); a bad release rolled back 0.1 s after it went live.
 
 ## Alarm management (ISA-18.2 terms; full-life replay of every training machine)
 
 | | FD001 | FD002 | FD003 | FD004 |
 |---|---|---|---|---|
-| notifications per machine life | 2.0 | 2.0 | 5.3 | 2.0 |
-| notifications per 100 machine-cycles | 0.97 | 0.97 | 2.16 | 0.81 |
+| notifications per machine life | 2.0 | 2.0 | 2.3 | 2.0 |
+| notifications per 100 machine-cycles | 0.97 | 0.97 | 0.93 | 0.81 |
 | level changes: raw rules → raised | 976 → 406 | 1975 → 1084 | 842 → 412 | 1602 → 907 |
 | chatter removed | 58% | 45% | 51% | 43% |
 | T² alarm flips: raw → with on-delay | 550 → 234 | 1508 → 650 | 564 → 248 | 887 → 457 |

@@ -15,7 +15,9 @@ from pm.config import SENSORS
 from pm.data import load_subset
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT.parent / "data" / "CMAPSS"
+from pm.data import default_data_dir
+
+DATA = default_data_dir()
 pytestmark = pytest.mark.skipif(not (ROOT / "mlops" / "mlflow.db").exists(), reason="run the pipeline first")
 
 

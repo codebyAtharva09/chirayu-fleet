@@ -12,7 +12,9 @@ import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT.parent / "data" / "CMAPSS"
+from pm.data import default_data_dir
+
+DATA = default_data_dir()
 
 
 ONBOARDED = sorted(p.parent.name for p in (ROOT / "artifacts" / "fleets").glob("*/results.json"))

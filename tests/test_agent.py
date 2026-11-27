@@ -67,3 +67,31 @@ def test_conflicting_or_uncertain_calls_go_to_a_human():
     step(agent, 1, unit=2, rul_hat=60, rul_lo=10, rul_hi=95)                  # band 85 cycles wide on a CRITICAL
     reasons = {u: r for u, _, r in agent.reviews}
     assert reasons[1].startswith("E1") and reasons[2].startswith("E2")
+
+
+def test_a_persistent_exception_is_queued_once_per_episode():
+    agent = TriageAgent(AgentConfig())
+    for cycle in range(1, 11):  # health alarm vs a healthy RUL estimate, ten cycles running: one review
+        agent.step(1, cycle, rul_hat=120, rul_lo=110, rul_hi=125, health=20, alarm=True)
+    assert [r[2] for r in agent.reviews] == ["E1 health alarm contradicts RUL model"]
+    agent.step(1, 11, rul_hat=120, rul_lo=110, rul_hi=125, health=0.5, alarm=False)  # cleared
+    agent.step(1, 12, rul_hat=120, rul_lo=110, rul_hi=125, health=20, alarm=True)    # a new episode
+    assert len(agent.reviews) == 2
+
+
+def test_rollback_without_a_previous_version_keeps_the_champion(tmp_path, monkeypatch):
+    import pytest
+    from pm import registry
+    monkeypatch.setattr(registry, "STORE", tmp_path / "mlops")
+    pytest.importorskip("mlflow")
+
+    class Client:  # the two registry calls rollback needs, without an MLflow store
+        aliases = {"champion": "3"}
+        def get_model_version_by_alias(self, name, alias):
+            if alias not in self.aliases:
+                raise registry.MlflowException("no alias")
+            return type("V", (), {"version": self.aliases[alias]})()
+        def set_registered_model_alias(self, *a):
+            raise AssertionError("must not move the champion")
+    with pytest.raises(ValueError, match="no previous version"):
+        registry.rollback(Client(), "fleet-X", "test")

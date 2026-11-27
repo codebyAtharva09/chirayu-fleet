@@ -88,10 +88,12 @@ def main():
     if missing:
         sys.exit(f"{data} is missing {', '.join(missing)}")
     environment_check()
+    os.environ["TELIPORT_DATA"] = str(data)  # every later step and the tests read NASA's files from here
     run("pipeline", [sys.executable, "run_experiments.py", "--data", str(data)])
     if args.analysis:
         run("analysis", [sys.executable, "analysis.py", "--data", str(data)])
-    run("edge pack", [sys.executable, "edge/export.py", "--fleet", "FD001"])
+    for fleet in ("FD001", "FD002", "FD003", "FD004"):  # each pack is checked against the deployed model
+        run(f"edge pack {fleet}", [sys.executable, "edge/export.py", "--fleet", fleet, "--data", str(data)])
     run("model card", [sys.executable, "model_card.py"])
     run("verify headline numbers", [sys.executable, "verify_results.py", "--data", str(data)])
     if args.fleet_demo:  # a second machine type, onboarded with one mapping file and no code changes

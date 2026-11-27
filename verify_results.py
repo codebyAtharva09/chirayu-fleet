@@ -1,4 +1,4 @@
-"""Recomputes every headline number from NASA's own answer files, without any of the pipeline's code, so anyone
+"""Recomputes the accuracy numbers (RMSE, NASA score, band coverage) from NASA's own answer files, without any of the pipeline's code, so anyone
 can check the claims in one command:
 
     python verify_results.py --data ../data/CMAPSS
@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import sys
+import os
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,18 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 CAP = 125
 
+
+
+def default_data_dir():
+    """$TELIPORT_DATA, else the first of ../data/CMAPSS, ../data/CMAPSSData, ../data/raw/CMAPSSData with the files
+    (the same rule as pm/data.py, repeated so this check imports none of the pipeline's code)."""
+    if os.environ.get("TELIPORT_DATA"):
+        return Path(os.environ["TELIPORT_DATA"])
+    base = Path(__file__).resolve().parent.parent / "data"
+    for candidate in (base / "CMAPSS", base / "CMAPSSData", base / "raw" / "CMAPSSData"):
+        if (candidate / "train_FD001.txt").exists():
+            return candidate
+    return base / "CMAPSS"
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -62,7 +75,7 @@ def check(data_dir, artifacts):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=str(ROOT.parent / "data" / "CMAPSS"), help="folder with NASA's C-MAPSS files")
+    ap.add_argument("--data", default=str(default_data_dir()), help="folder with NASA's C-MAPSS files")
     ap.add_argument("--artifacts", default=str(ROOT / "artifacts"))
     args = ap.parse_args()
     rows, problems = check(args.data, args.artifacts)
@@ -72,7 +85,7 @@ def main():
     if problems:
         print("\nNOT VERIFIED:\n  " + "\n  ".join(problems))
         sys.exit(1)
-    print("\nverified: every headline number recomputed from NASA's answer files matches the pipeline's report")
+    print("\nverified: RMSE, NASA score and band coverage recomputed from NASA's answer files match the pipeline's report")
 
 
 if __name__ == "__main__":

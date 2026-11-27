@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from pm.config import RUL_CAP  # noqa: E402
 from pm.conformal import EDGES  # noqa: E402
-from pm.data import load_subset  # noqa: E402
+from pm.data import default_data_dir, load_subset  # noqa: E402
 from pm.serving import FleetModel  # noqa: E402
 
 
@@ -50,7 +50,7 @@ def trees_of(model):
     return trees
 
 
-def export(fleet, out=None):
+def export(fleet, out=None, data_dir=None):
     fm = FleetModel.load(ROOT / "serving" / f"{fleet}.pkl")
     prep, cleaner, health = fm.prep, fm.prep.cleaner, fm.health
     regimes = prep.regimes
@@ -81,7 +81,7 @@ def export(fleet, out=None):
     (out / "fleet.json").write_text(json.dumps(pack, separators=(",", ":")))
     shutil.copy(ROOT / "pm" / "agent.py", out / "agent.py")
     shutil.copy(ROOT / "edge" / "edge_rul.py", out / "edge_rul.py")
-    _, test = load_subset(ROOT.parent / "data" / "CMAPSS", fleet)
+    _, test = load_subset(Path(data_dir) if data_dir else default_data_dir(), fleet)
     for unit in test["unit"].unique()[:3]:
         test[test["unit"] == unit].drop(columns=["unit", "rul"]).to_csv(out / f"engine_{unit}.csv", index=False)
     return fm, test, out
@@ -107,8 +107,9 @@ def verify(fm, test, out):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--fleet", default="FD001")
+    ap.add_argument("--data", default=str(default_data_dir()), help="folder with NASA's C-MAPSS files")
     args = ap.parse_args()
-    fm, test, out = export(args.fleet)
+    fm, test, out = export(args.fleet, data_dir=args.data)
     worst, gap = verify(fm, test, out)
     size = sum(p.stat().st_size for p in out.iterdir()) / 1e6
     print(f"edge pack {out} ({size:.1f} MB): max |edge - LightGBM| over every test cycle = {worst:.2e}; "

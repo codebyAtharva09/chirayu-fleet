@@ -57,7 +57,7 @@ out-of-fold models:
 - **Engine age:** cycles run is an input, since any fleet knows it. Without it the RMSE is 14.0 / 12.7 / 12.3 /
   13.6, and both numbers are reported.
 - **No test-set leakage:** scalers, regimes, blend weight and band are fit on training engines only.
-- **Independent check:** `verify_results.py` recomputes every headline number from NASA's own answer files,
+- **Independent check:** `verify_results.py` recomputes the accuracy numbers (RMSE, NASA score, band coverage) from NASA's own answer files,
   without the pipeline's code.
 
 ## How it works
@@ -106,9 +106,9 @@ Scenario: a model trained on FD001 meets FD003 engines that have a second fault 
 | Drift | PSI on 44% of features, Wasserstein on 63%, error ×1.39 | the retrain trigger fires |
 | Retrain | challenger trained on old and new fleet, engines held out | — |
 | Gate | must beat the champion on unseen engines of both fleets | new fleet RMSE 16.7 → 8.7, old fleet 10.5 → 9.3 |
-| Promote | MLflow alias `champion` moves; the old model is kept as `previous` | trigger to new champion in 2.4 s (laptop) |
+| Promote | MLflow alias `champion` moves; the old model is kept as `previous` | trigger to new champion in 2.8 s (laptop) |
 | Canary | checked on the next batch of failures | 8.5 vs 15.5: kept |
-| Release drill | a deliberately broken model is force-promoted | rolled back automatically in 0.1 s |
+| Release drill | a deliberately broken model is force-promoted | the canary check on the next failures fails and it is rolled back automatically (0.1 s once those labels arrive) |
 
 After every decision has been made, the FD003 test RMSE is confirmed at 21.2 → 10.1.
 
@@ -153,7 +153,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `streamlit run dashboard.py` | technician console, live fleet replay, work orders, engine replay, model health, cost, registry |
 | `python fleet_sim.py --fleet FD001 --engines 5` | telematics simulator that streams engines to the API cycle by cycle |
 | `python retrain.py --data ../data/CMAPSS --watch inbox` | retraining on arrival: a batch dropped in `inbox/` is contract-checked, then drift → retrain → gate → promote → rollback |
-| `python verify_results.py --data ../data/CMAPSS` | recomputes every headline number from NASA's answer files and checks the recorded input-file hashes |
+| `python verify_results.py --data ../data/CMAPSS` | recomputes RMSE, NASA score and band coverage from NASA's answer files and checks the recorded input-file hashes |
 | `python analysis.py --data ../data/CMAPSS` | ablations, shuffled-target control, 5-seed spread, bootstrap intervals, error by remaining life, regime and history length |
 | `python onboard.py --mapping fleets/compressor.json ...` | onboards a new machine type from a JSON mapping of its columns |
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |

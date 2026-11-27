@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT.parent / "data" / "CMAPSS"
+from pm.data import default_data_dir
+
+DATA = default_data_dir()
 pytestmark = pytest.mark.skipif(not (ROOT / "artifacts" / "results.json").exists(), reason="run the pipeline first")
 
 

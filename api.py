@@ -45,9 +45,9 @@ ARTIFACTS = ROOT / "artifacts"
 CLOSURES = Path(os.environ.get("CMMS_STORE", ROOT / "cmms" / "closures.json"))
 
 def require_key(request: Request, x_api_key: str | None = Header(default=None)):
-    """With TELIPORT_API_KEY set, every endpoint but /health needs the X-API-Key header."""
+    """With TELIPORT_API_KEY set, every endpoint but /health and the API docs needs the X-API-Key header."""
     key = os.environ.get("TELIPORT_API_KEY")
-    if key and request.url.path != "/health" and x_api_key != key:
+    if key and request.url.path not in ("/health", "/docs", "/redoc", "/openapi.json") and x_api_key != key:
         raise HTTPException(401, "missing or wrong X-API-Key")
 
 

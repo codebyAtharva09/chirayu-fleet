@@ -148,6 +148,8 @@ def model_age(client, name, confirmed_failures=0, alias="champion", now_ms=None)
 def rollback(client, name, reason):
     """Return the champion alias to the previous version and mark the withdrawn one."""
     bad, good = alias_version(client, name, "champion"), alias_version(client, name, "previous")
+    if good is None or good == bad:
+        raise ValueError(f"{name}: no previous version to roll back to (champion v{bad}); keeping the champion")
     client.set_registered_model_alias(name, "champion", good)
     client.delete_registered_model_alias(name, "previous")
     client.set_model_version_tag(name, bad, "rolled_back", reason)
