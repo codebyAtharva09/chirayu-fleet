@@ -396,3 +396,21 @@ def test_model_age_flags_a_champion_due_for_revalidation(client, monkeypatch):
     monkeypatch.setattr(registry, "MAX_MODEL_AGE_DAYS", -1)   # any age is over the limit
     assert client.get("/fleets/FD001/model-age").json()["stale"]
     assert client.get("/fleets/NOPE/model-age").status_code == 404
+
+
+def test_an_order_awaiting_approval_is_approved_or_rejected_by_an_engineer(client, monkeypatch):
+    import api
+    order = {"wo_id": "WO-FD001-777-L1", "unit": 777, "fleet": "FD001", "severity": "CRITICAL",
+             "approval_required": "E2 interval too wide for an automatic call (cycle 150)"}
+    plain = {**order, "wo_id": "WO-FD001-778-L1", "unit": 778, "approval_required": ""}
+    monkeypatch.setitem(api._live_orders, order["wo_id"], order)
+    monkeypatch.setitem(api._live_orders, plain["wo_id"], plain)
+    assert client.get("/work-orders/WO-FD001-777-L1").json()["status"] == "awaiting approval"
+    assert client.post("/work-orders/WO-FD001-778-L1/approve", json={"engineer": "A"}).status_code == 409
+    ok = client.post("/work-orders/WO-FD001-777-L1/approve", json={"engineer": "A", "note": "band wide, sensors agree"}).json()
+    assert ok["status"] == "open" and ok["approval"]["engineer"] == "A"
+    assert client.post("/work-orders/WO-FD001-777-L1/approve", json={"engineer": "B"}).status_code == 409  # decided once
+    other = {**order, "wo_id": "WO-FD001-779-L1", "unit": 779}
+    monkeypatch.setitem(api._live_orders, other["wo_id"], other)
+    rejected = client.post("/work-orders/WO-FD001-779-L1/approve", json={"engineer": "A", "decision": "reject"}).json()
+    assert rejected["status"] == "closed" and rejected["closure"]["outcome"] == "no_fault_found"

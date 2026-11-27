@@ -5,11 +5,11 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![LightGBM](https://img.shields.io/badge/LightGBM-4.7-2E7D32)
-![PyTorch](https://img.shields.io/badge/PyTorch-CNN--GRU-EE4C2C?logo=pytorch&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-optional%20CNN--GRU-EE4C2C?logo=pytorch&logoColor=white)
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-56%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-60%20passing-brightgreen)
 ![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
 ![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
@@ -44,12 +44,16 @@ sets are used only for scoring.
 | CRITICAL recall (true RUL ≤ 15) | 10/10 | 46/46 | 10/10 | 36/36 |
 | CRITICAL precision (true RUL ≤ 30) | 100% | 98% | 95% | 86% |
 
-**Decisions, not just predictions.** Every one of the 709 training engines was replayed cycle by cycle with
-out-of-fold models:
-- **709 of 709** engines reached CRITICAL at least 5 cycles before failure.
-- The median CRITICAL lead was 27–31 cycles, with 86–88% of useful life used.
-- Maintenance cost was **36–57% lower than fixed-interval servicing**, for failure costs of 10–100 planned visits.
-- The 20-cycle CRITICAL threshold is the cost optimum once an in-service failure costs 30 or more planned visits.
+**Decisions, not just predictions.**
+- **On unseen test engines** (never used to fit or choose anything), followed cycle by cycle: all **123 of 123**
+  engines whose record ends within 20 cycles of failure were already CRITICAL. The first CRITICAL came a median 26–32
+  cycles before failure, never later than 19.
+- **Out-of-fold replay of all 709 training engines:** 709 of 709 reached CRITICAL at least 5 cycles before failure,
+  with a median lead of 27–31 cycles and 86–88% of useful life used. The 20-cycle threshold was chosen on this replay
+  (the cost optimum once a failure costs 30 or more planned visits), so the test-engine result is the independent one.
+- **Modelled maintenance cost: 32–33% lower than the best fixed-interval schedule** for each fleet, even one chosen
+  with hindsight, for failure costs of 5–100 planned visits. It is a scenario under an assumed cost ratio, not a
+  measured saving; a pilot measures the real ratio.
 
 **Integrity checks, published with the results:**
 - **Shuffled targets** give RMSE 40.7–43.2, so the model learns degradation, not artefacts.
@@ -67,7 +71,7 @@ flowchart LR
     A["Sensor readings<br/>batch or live stream"] --> B["Data contract<br/>causal cleaning"]
     B --> C["Regime-aware<br/>features"]
     C --> D["Health monitor<br/>Hotelling T²"]
-    C --> E["RUL: LightGBM + CNN-GRU<br/>conformal 90% band"]
+    C --> E["RUL: LightGBM (+ CNN-GRU 0–10%)<br/>conformal 90% band"]
     C --> F["Fault fingerprint<br/>HPC vs Fan"]
     D --> G{"Triage agent<br/>rules, no LLM"}
     E --> G
@@ -136,7 +140,12 @@ python demo.py --dashboard                                # the whole loop live,
 - **The data folder:** `run_all.py` extracts the 12 C-MAPSS files into a folder next to the zip. The other commands
   take that folder, written `../data/CMAPSS` below.
 - **Run time:** a full run takes about 12 minutes on a laptop GPU (RTX 4050). Without a GPU it trains on CPU
-  automatically.
+  automatically, more slowly. The pinned PyTorch 2.6 has no wheels for RTX 50-series GPUs; on those, use the CPU
+  path, or install PyTorch 2.7+ with CUDA 12.8 (untested by us).
+- **Reproduction tolerance:** LightGBM, the bands and every decision reproduce exactly. The CNN-GRU part of the blend
+  can move RMSE by a few hundredths between GPU and CPU (for example FD003 10.04 blended vs 10.10 LightGBM alone).
+- **The core is small:** data contract, preprocessing, LightGBM, the band, the health monitor, the agent and the API.
+  The CNN-GRU (blend weight 0–10%), MLflow UI, dashboard, analysis and compressor simulation are optional extras.
 - **Optional flags:**
   - `--analysis` adds the ablations, controls and confidence intervals.
   - `--fleet-demo` also onboards a simulated compressor fleet from one mapping file.

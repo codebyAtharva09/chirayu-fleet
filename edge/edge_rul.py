@@ -37,6 +37,10 @@ class EdgeModel:
         h = p["health"]
         self.h_folds = [(np.array(f["mu"]), np.array(f["precision"]), f["threshold"]) for f in h["folds"]]
         self.h_mu, self.h_prec = np.array(h["explain"]["mu"]), np.array(h["explain"]["precision"])
+        fp = p.get("fault")  # packs exported before the fingerprint was added carry none
+        self.f_cols = fp["cols"] if fp else None
+        self.f_centroids = np.array(fp["centroids"]) if fp else None
+        self.f_names = fp["names"] if fp else None
         self.reset()
 
     def reset(self):
@@ -128,10 +132,14 @@ class EdgeModel:
         contrib = d * (d @ self.h_prec)  # per-sensor terms that explain an alarm
         self.alarm_run = self.alarm_run + 1 if health > 1 else 0
         top = [self.sensors[i] for i in np.argsort(-contrib)[:3]]
+        fault = None
+        if self.f_cols is not None:  # same rule as pm/fault_modes.py: nearest direction of the deviation pattern
+            v = dev[self.f_cols]
+            fault = self.f_names[int(np.argmax(self.f_centroids @ (v / (np.linalg.norm(v) + 1e-12))))]
         level = self.agent.step(1, cycle, rul, lo, hi, health, self.alarm_run >= self.p["health"]["persistence"],
-                                top, None, data_ok=data_ok)
+                                top, fault, data_ok=data_ok)
         return {"cycle": cycle, "rul": rul, "lo90": lo, "hi90": hi, "health": health, "level": level,
-                "data_ok": data_ok}
+                "data_ok": data_ok, "fault": fault}
 
 
 def read_engine(path):

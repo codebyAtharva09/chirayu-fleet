@@ -271,9 +271,12 @@ def save_closure(wo, closure):
 
 
 def with_status(wo):
-    closed, acked = closures(), acknowledgements()
+    closed, acked, approved = closures(), acknowledgements(), approvals()
     status = "closed" if wo["wo_id"] in closed else "acknowledged" if wo["wo_id"] in acked else "open"
-    return {**wo, "status": status, "acknowledgement": acked.get(wo["wo_id"]), "closure": closed.get(wo["wo_id"])}
+    if status == "open" and wo.get("approval_required") and wo["wo_id"] not in approved:
+        status = "awaiting approval"
+    return {**wo, "status": status, "acknowledgement": acked.get(wo["wo_id"]), "closure": closed.get(wo["wo_id"]),
+            "approval": approved.get(wo["wo_id"])}
 
 
 def snapshot_orders(subset):
@@ -376,7 +379,7 @@ def get_work_order(wo_id: str):
 def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
     """A technician takes the order: it stays open for the agent (it can still escalate) but is now owned."""
     wo = find(wo_id)
-    if wo["status"] != "open":
+    if wo["status"] not in ("open", "awaiting approval"):
         raise HTTPException(409, f"{wo_id} is {wo['status']}")
     path, store = CLOSURES.with_name("acknowledgements.json"), acknowledgements()
     store[wo_id] = {**ack.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
@@ -385,6 +388,39 @@ def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
     taken = find(wo_id)
     notify("work_order.acknowledged", taken)
     return taken
+
+
+class Approval(BaseModel):
+    engineer: str = Field(min_length=1)
+    decision: Literal["approve", "reject"] = "approve"
+    note: str = ""
+
+
+def approvals():
+    path = CLOSURES.with_name("approvals.json")
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+@app.post("/work-orders/{wo_id}/approve")
+def approve_work_order(wo_id: str, approval: Approval):
+    """An engineer decides an order the agent raised on an uncertain (E2) or contradicted (E1) call. Approved: it is
+    executed like any other order. Rejected: it is closed as no fault found, so it stays muted unless the engine gets
+    worse. Orders that need no approval are refused (409)."""
+    wo = find(wo_id)
+    if not wo.get("approval_required"):
+        raise HTTPException(409, f"{wo_id} does not need approval")
+    if wo["status"] == "closed" or wo_id in approvals():
+        raise HTTPException(409, f"{wo_id} is already decided")
+    path, store = CLOSURES.with_name("approvals.json"), approvals()
+    store[wo_id] = {**approval.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(store, indent=2))
+    if approval.decision == "reject":
+        return close_work_order(wo_id, Closure(technician=approval.engineer, outcome="no_fault_found",
+                                               finding=approval.note or "rejected at approval", action_taken="none"))
+    decided = find(wo_id)
+    notify("work_order.approved", decided)
+    return decided
 
 
 @app.post("/work-orders/{wo_id}/close")

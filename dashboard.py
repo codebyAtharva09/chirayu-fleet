@@ -150,7 +150,7 @@ with console_tab:
         if queue:
             st.dataframe(paint(pd.DataFrame([{
                 "work order": wo["wo_id"], "severity": wo["severity"],
-                "status": ("needs approval" if wo.get("approval_required") and wo["status"] == "open" else wo["status"]),
+                "status": wo["status"],
                 "engine": wo["unit"],
                 "opened at cycle": wo["opened_cycle"], "required by cycle": wo.get("required_by_cycle"),
                 "RUL": wo["rul_estimate"],

@@ -75,6 +75,9 @@ def export(fleet, out=None, data_dir=None):
                    "explain": {"mu": health.mu_.tolist(), "precision": health.precision_.tolist()},
                    "persistence": health.persistence},
         "fixed_interval": fm.fixed_interval,
+        # fault-mode fingerprint: the suspected fault named on every work order, as in the full model
+        "fault": {"cols": [int(c) for c in fm.fault.cols], "centroids": fm.fault.centroids_.tolist(),
+                  "names": [str(n) for n in fm.fault.names_]},
     }
     out = Path(out) if out else ROOT / "edge" / f"pack_{fleet}"
     out.mkdir(parents=True, exist_ok=True)
@@ -97,7 +100,11 @@ def verify(fm, test, out):
         df = engine.drop(columns=["unit", "rul"])
         _, F, _, pred, _, _, _, _ = fm.predict(df)
         gbm = np.mean([np.clip(m.predict(F), 0, RUL_CAP) for m in fm.lgb_models], axis=0)
-        mine = np.array([edge.step(row)["rul"] for row in df.to_dict("records")])
+        states = [edge.step(row) for row in df.to_dict("records")]
+        mine = np.array([s["rul"] for s in states])
+        expected_fault = fm.fault.predict(F[[f"dev_{s}" for s in fm.prep.sensors]].to_numpy())
+        if [s["fault"] for s in states] != list(expected_fault):
+            raise AssertionError(f"edge fault call differs from the full model on unit {unit}")
         edge.reset()
         worst = max(worst, float(np.abs(mine - gbm).max()))
         blend_gap.append(abs(mine[-1] - pred[-1]))

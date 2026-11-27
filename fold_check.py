@@ -3,6 +3,8 @@
 1. Fold-local preprocessing. The pipeline fits regimes, sensor selection, cleaning and scaling once on all training
    engines, then runs grouped CV. Here the same LightGBM out-of-fold run is repeated with the preprocessing refitted
    inside every fold on that fold's training engines only, so the size of any leak into the CV numbers is measured.
+3. A fair cost baseline. The agent's maintenance cost against the best fixed-interval schedule for each fleet,
+   chosen with hindsight on the same engines (as favourable to fixed-interval servicing as it can be).
 2. Full test-trajectory decisions. The agent's level on every cycle of every official test engine (never used to
    fit, calibrate or choose anything): when it first raised CRITICAL, and how far from failure the engine really was.
 
@@ -77,11 +79,49 @@ def trajectories(subset):
             "of_those_flagged_critical_in_time": int(due["true_rul_at_first_critical"].notna().sum())}
 
 
+def cost_vs_best_fixed(data_dir):
+    R = json.loads((ROOT / "artifacts" / "results.json").read_text())
+    pc, totals = R["policy_cost"], R["policy_cost"]["totals"]
+    lives = {s: load_subset(data_dir, s)[0].groupby("unit")["cycle"].max().to_numpy() for s in SUBSETS}
+
+    def rate(engines, failures, cycles, ratio):
+        return 1000 * (engines - failures + ratio * failures) / cycles
+
+    agent = totals[f"lower_bound@{pc['agent_threshold']}"]
+    out = {}
+    for ratio in pc["by_ratio"]:
+        r = float(ratio)
+        engines = failures = cycles = 0
+        intervals = {}
+        for s, life in lives.items():
+            best = min(((rate(len(life), int((life < T).sum()), int(np.where(life < T, life, T).sum()), r), T)
+                        for T in range(30, int(life.max()) + 1)))
+            T = best[1]
+            intervals[s] = T
+            engines, failures, cycles = engines + len(life), failures + int((life < T).sum()), cycles + int(np.where(life < T, life, T).sum())
+        best_fixed = rate(engines, failures, cycles, r)
+        ours = rate(agent["engines"], agent["failures"], agent["cycles"], r)
+        out[ratio] = {"agent": round(ours, 3), "best_fixed_interval": round(best_fixed, 3),
+                      "best_fixed_intervals": intervals, "best_fixed_failures": failures,
+                      "saving_vs_best_fixed": round(1 - ours / best_fixed, 3),
+                      "cross_validated_fixed_interval": round(pc["by_ratio"][ratio]["fixed_interval"], 3),
+                      "saving_vs_cross_validated_fixed": round(1 - ours / pc["by_ratio"][ratio]["fixed_interval"], 3)}
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(default_data_dir()))
+    ap.add_argument("--cost-only", action="store_true", help="only refresh the cost comparison")
     args = ap.parse_args()
-    out = {}
+    path = ROOT / "artifacts" / "fold_check.json"
+    if args.cost_only:
+        out = json.loads(path.read_text())
+        out["cost_vs_best_fixed_interval"] = cost_vs_best_fixed(args.data)
+        path.write_text(json.dumps(out, indent=2))
+        print(json.dumps(out["cost_vs_best_fixed_interval"], indent=1))
+        raise SystemExit
+    out = {"cost_vs_best_fixed_interval": cost_vs_best_fixed(args.data)}
     for subset in SUBSETS:
         out[subset] = {"fold_local_preprocessing": fold_local(args.data, subset),
                        "test_trajectories": trajectories(subset)}
