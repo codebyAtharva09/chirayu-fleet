@@ -95,3 +95,12 @@ def test_rollback_without_a_previous_version_keeps_the_champion(tmp_path, monkey
             raise AssertionError("must not move the champion")
     with pytest.raises(ValueError, match="no previous version"):
         registry.rollback(Client(), "fleet-X", "test")
+
+
+def test_an_uncertain_call_raises_an_order_that_waits_for_approval():
+    agent = TriageAgent()
+    step(agent, 1, unit=2, rul_hat=60, rul_lo=10, rul_hi=95)   # CRITICAL lower bound, band 85 cycles wide (E2)
+    step(agent, 1, unit=3, rul_hat=12, rul_lo=6, rul_hi=20)    # CRITICAL, narrow band: executable at once
+    orders = {wo["unit"]: wo for wo in agent.export()}
+    assert orders[2]["severity"] == "CRITICAL" and orders[2]["approval_required"].startswith("E2")
+    assert orders[3]["approval_required"] == ""

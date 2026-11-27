@@ -44,6 +44,9 @@ class WorkOrder:
     required_by_cycle: int = None  # deadline from the band's lower edge: it only ever moves earlier
     problem: str = ""
     cause: str = "suspected; to be confirmed at inspection"
+    # set when the call behind the order was too uncertain (E2) or contradicted (E1): the order is a
+    # recommendation that an engineer must approve (acknowledge) before it is executed
+    approval_required: str = ""
 
 
 class TriageAgent:
@@ -101,8 +104,12 @@ class TriageAgent:
         before = st["level"]
         if health >= c.conflict_health and rul_hat >= c.conflict_rul:
             self._review(unit, cycle, "E1 health alarm contradicts RUL model")
+        hold = None
+        if health >= c.conflict_health and rul_hat >= c.conflict_rul:
+            hold = "E1 health alarm contradicts RUL model"
         if LEVELS.index(level) >= 2 and rul_hi - rul_lo > c.max_width:
             self._review(unit, cycle, "E2 interval too wide for an automatic call")
+            hold = "E2 interval too wide for an automatic call"
         elif not (health >= c.conflict_health and rul_hat >= c.conflict_rul):
             st["last_review"] = None  # the exception has cleared: a new one starts a new review episode
 
@@ -123,6 +130,9 @@ class TriageAgent:
 
         if st["level"] in ("HIGH", "CRITICAL"):
             self._upsert(unit, cycle, st["level"], rule, rul_hat, rul_lo, rul_hi, health, top_sensors, fault)
+            if hold and not self.work_orders[unit].approval_required:
+                # never an automatic removal on a call the agent itself flagged: the order waits for an engineer
+                self.work_orders[unit].approval_required = f"{hold} (cycle {int(cycle)})"
         return st["level"]
 
     def _upsert(self, unit, cycle, severity, rule, rul_hat, rul_lo, rul_hi, health, top_sensors, fault):

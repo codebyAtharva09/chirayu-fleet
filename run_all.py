@@ -92,6 +92,7 @@ def main():
     run("pipeline", [sys.executable, "run_experiments.py", "--data", str(data)])
     if args.analysis:
         run("analysis", [sys.executable, "analysis.py", "--data", str(data)])
+        run("validation checks", [sys.executable, "fold_check.py", "--data", str(data)])
     for fleet in ("FD001", "FD002", "FD003", "FD004"):  # each pack is checked against the deployed model
         run(f"edge pack {fleet}", [sys.executable, "edge/export.py", "--fleet", fleet, "--data", str(data)])
     run("model card", [sys.executable, "model_card.py"])
