@@ -370,3 +370,27 @@ def test_challenger_scores_in_shadow_before_promotion(tmp_path, monkeypatch):
     assert registry.alias_version(client, "fleet-FD001", "challenger") is None
     http.post("/fleets/FD001/engines/5/readings", json=rows(engine)[15])
     assert http.get("/fleets/FD001/shadow").json()[v2]["readings"] == 15  # no longer shadowed
+
+
+def test_model_age_flags_a_champion_due_for_revalidation(client, monkeypatch):
+    import json as _json
+    from datetime import datetime
+    import api
+    from pm import registry
+    fresh = client.get("/fleets/FD001/model-age").json()
+    assert fresh["version"] and fresh["age_days"] >= 0 and fresh["confirmed_failures_since"] == 0
+    assert client.get("/health").json()["model_age"]["FD001"]["version"] == fresh["version"]
+    # confirmed failures (orders closed as repaired) after the promotion count towards a re-gate
+    now = datetime.now().isoformat(timespec="seconds")
+    store = {f"WO-FD001-{u:03d}-L1": {"outcome": "repaired", "closed_at": now} for u in range(1, 4)}
+    store["WO-FD001-004-L1"] = {"outcome": "no_fault_found", "closed_at": now}   # a false alarm is not a label
+    store["WO-FD002-001-L1"] = {"outcome": "repaired", "closed_at": now}          # another fleet
+    api.CLOSURES.write_text(_json.dumps(store))
+    monkeypatch.setattr(registry, "REVALIDATE_AFTER_FAILURES", 3)
+    due = client.get("/fleets/FD001/model-age").json()
+    assert due["confirmed_failures_since"] == 3 and due["stale"] and "re-gate" in due["reasons"][0]
+    assert "FD001" in client.get("/health").json()["stale_models"]
+    monkeypatch.setattr(registry, "REVALIDATE_AFTER_FAILURES", 30)
+    monkeypatch.setattr(registry, "MAX_MODEL_AGE_DAYS", -1)   # any age is over the limit
+    assert client.get("/fleets/FD001/model-age").json()["stale"]
+    assert client.get("/fleets/NOPE/model-age").status_code == 404

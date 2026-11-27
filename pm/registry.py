@@ -119,6 +119,32 @@ def set_challenger(client, name, version):
     client.set_registered_model_alias(name, "challenger", version)
 
 
+MAX_MODEL_AGE_DAYS = float(os.environ.get("TELIPORT_MAX_MODEL_AGE_DAYS", 90))
+REVALIDATE_AFTER_FAILURES = int(os.environ.get("TELIPORT_REVALIDATE_AFTER", 30))
+
+
+def model_age(client, name, confirmed_failures=0, alias="champion", now_ms=None):
+    """How long the model in service has gone without revalidation. A champion is checked against real
+    failures only when it is (re)trained and gated, so it is flagged stale when it is older than
+    MAX_MODEL_AGE_DAYS, or when REVALIDATE_AFTER_FAILURES confirmed failures (work orders closed as repaired)
+    have arrived since it was promoted: enough new labels to re-run the gate on them. None if no champion."""
+    try:
+        version = client.get_model_version_by_alias(name, alias)
+    except MlflowException:
+        return None
+    import time
+    age_days = ((now_ms or time.time() * 1000) - version.creation_timestamp) / 86_400_000
+    reasons = []
+    if age_days > MAX_MODEL_AGE_DAYS:
+        reasons.append(f"in service {age_days:.0f} days (limit {MAX_MODEL_AGE_DAYS:.0f})")
+    if confirmed_failures >= REVALIDATE_AFTER_FAILURES:
+        reasons.append(f"{confirmed_failures} confirmed failures since promotion (re-gate after "
+                       f"{REVALIDATE_AFTER_FAILURES})")
+    return {"version": str(version.version), "registered_ms": int(version.creation_timestamp),
+            "age_days": round(age_days, 1), "confirmed_failures_since": confirmed_failures,
+            "stale": bool(reasons), "reasons": reasons}
+
+
 def rollback(client, name, reason):
     """Return the champion alias to the previous version and mark the withdrawn one."""
     bad, good = alias_version(client, name, "champion"), alias_version(client, name, "previous")

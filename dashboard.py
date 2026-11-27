@@ -65,8 +65,11 @@ def deployed_models():
         version = registry.alias_version(client, f"fleet-{s}", "champion")
         if version:
             tags = client.get_model_version(f"fleet-{s}", version).tags
+            age = registry.model_age(client, f"fleet-{s}")
             rows.append({"fleet": s, "model": f"fleet-{s}", "serving version": int(version),
-                         "test RMSE": tags.get("test_rmse"), "code version": tags.get("code_version")})
+                         "test RMSE": tags.get("test_rmse"), "code version": tags.get("code_version"),
+                         "days in service": age["age_days"] if age else None,
+                         "revalidation": ("DUE: " + "; ".join(age["reasons"])) if age and age["stale"] else "ok"})
     return pd.DataFrame(rows) if rows else None
 
 
@@ -375,6 +378,10 @@ with health_tab:
     deployed = deployed_models()
     if deployed is not None:
         st.subheader("Deployed fleet models (served by the API)")
+        due = deployed[deployed["revalidation"] != "ok"]
+        if len(due):
+            st.warning("Model due for revalidation: " + ", ".join(due["fleet"]) + " — run retrain.py to re-gate it on "
+                       "the latest failures.")
         st.dataframe(deployed, hide_index=True)
     cost = results.get("policy_cost")
     if cost:

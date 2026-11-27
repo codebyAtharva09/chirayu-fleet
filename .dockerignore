@@ -1,0 +1,13 @@
+.git
+.github
+**/__pycache__
+.pytest_cache
+*.log
+artifacts/
+mlops/
+serving/
+cmms/
+edge/pack_*/
+fleets/compressor_data/
+inbox/
+*.zip

@@ -314,9 +314,37 @@ def health():
     """Liveness plus provenance: the champion version per fleet, the code each served model was built from,
     and the code this service runs."""
     served = {s: champion_version(s) for s in fleet_names()}
+    ages = {s: model_age(s) for s, v in served.items() if v}
     return {"status": "ok", "champion_versions": {s: v for s, v in served.items() if v},
             "served_models": {s: m.version for s, (m, _) in _served.items()}, "service_code_version": CODE_VERSION,
+            "model_age": ages, "stale_models": sorted(s for s, a in ages.items() if a and a["stale"]),
             "live_engines": len(_live), "live_work_orders": len(_live_orders)}
+
+
+def model_age(subset):
+    """Age of the fleet's champion and the confirmed failures (orders closed as repaired) since it was promoted;
+    see registry.model_age for when it counts as stale."""
+    store = str(registry.STORE)
+    if store not in _clients:
+        _clients[store] = registry.setup("teliport-pm")
+    client = _clients[store]
+    try:
+        since = client.get_model_version_by_alias(f"fleet-{subset}", "champion").creation_timestamp
+    except Exception:
+        return None
+    failures = sum(1 for wo_id, c in closures().items()
+                   if c.get("outcome", "repaired") == "repaired" and wo_id.split("-")[1:2] == [subset]
+                   and c.get("closed_at") and datetime.fromisoformat(c["closed_at"]).timestamp() * 1000 >= since)
+    return registry.model_age(client, f"fleet-{subset}", confirmed_failures=failures)
+
+
+@app.get("/fleets/{subset}/model-age")
+def fleet_model_age(subset: str):
+    """Whether the fleet's model in service is due for revalidation (age or new confirmed failures)."""
+    age = model_age(subset)
+    if age is None:
+        raise HTTPException(404, f"no champion registered for {subset}")
+    return age
 
 
 @app.get("/fleets")
