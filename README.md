@@ -9,7 +9,9 @@
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-55%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-56%20passing-brightgreen)
+![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
+![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
 **Team Regnum Carya · Universal Ai University** — Tata Elxsi TELIPORT Season 4, Case Study 1 (predictive
 maintenance on NASA C-MAPSS).
@@ -111,6 +113,11 @@ Scenario: a model trained on FD001 meets FD003 engines that have a second fault 
 After every decision has been made, the FD003 test RMSE is confirmed at 21.2 → 10.1.
 
 Other release safeguards:
+- **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
+  (`/fleets/{fleet}/model-age`, `/health`, dashboard).
+- **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine downloads NASA's
+  data, runs the tests and an FD001 end-to-end run (it reproduces RMSE 11.04). Dependabot reports new package
+  versions weekly.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
 - **Follows the registry:** the running API picks up a promotion or rollback within 5 seconds.
 
@@ -152,7 +159,8 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 55 tests: agent rules, causality, data contract, metrics, calibration, registry, API, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 56 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `docker build -t chirayu-fleet .` | CPU image of the whole system; `docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip`, then `docker run -p 8000:8000 chirayu-fleet` for the API |
 
 ## What runs
 
