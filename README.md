@@ -186,8 +186,8 @@ python demo.py --dashboard                                # the whole loop live,
       `fleet-FD00x`;
     - the API serves the `champion` alias;
     - the edge pack runs the same LightGBM path with NumPy only and matches it exactly on every test cycle;
-    - measured on devices with Python + NumPy in Termux, one pinned core, median time per decision: Lenovo Idea
-      Tab A76 40 ms; Samsung Galaxy A50s (2019) A73 85 ms and A53 205 ms; laptop 9 ms.
+    - measured on devices with Python + NumPy in Termux, one pinned core, median time per decision: Samsung Galaxy
+      A50s (2019) A73 49–132 ms and A53 118–398 ms across FD001–FD004; Lenovo Idea Tab A76 40 ms (FD001); laptop 9 ms.
 11. **New machine types** (`onboard.py`): a JSON mapping names a fleet's settings and sensors, and the unchanged
     pipeline trains, evaluates, registers and serves it.
     - Shown on a simulated compressor fleet: RMSE 14.2, band coverage 0.89, and the suspected fault matched the
