@@ -41,7 +41,10 @@ class WorkOrder:
     # CMMS-shaped fields (the intersection of SAP PM notifications, IBM Maximo and ISO 14224 records)
     equipment_id: str = ""
     functional_location: str = ""
-    required_by_cycle: int = None  # deadline from the band's lower edge: it only ever moves earlier
+    # HIGH: a planning target, the cycle the cautious estimate reaches the CRITICAL threshold (it follows the latest
+    # estimate). CRITICAL: a hard deadline, the cycle of the cautious failure estimate (lower edge of the band),
+    # set when the order turns CRITICAL and from then on only moved earlier.
+    required_by_cycle: int = None
     problem: str = ""
     cause: str = "suspected; to be confirmed at inspection"
     # set when the call behind the order was too uncertain (E2) or contradicted (E1): the order is a
@@ -140,9 +143,9 @@ class TriageAgent:
 
     def _upsert(self, unit, cycle, severity, rule, rul_hat, rul_lo, rul_hi, health, top_sensors, fault):
         """rul_* are None for a fallback order raised while the model was unavailable."""
-        if severity == "CRITICAL":
-            due = 0
-        else:
+        if severity == "CRITICAL":  # act before the cautious failure estimate
+            due = 1 if rul_lo is None else max(1, int(rul_lo))
+        else:  # plan the visit before the cautious estimate reaches the CRITICAL threshold
             due = 1 if rul_lo is None else max(1, int(rul_lo - self.cfg.critical_rul))
         deadline = int(cycle) + due
         estimate = None if rul_hat is None else round(float(rul_hat), 1)
@@ -164,9 +167,14 @@ class TriageAgent:
         elif LEVELS.index(severity) > LEVELS.index(wo.severity):
             wo.severity, wo.priority, wo.action, wo.rule, wo.due_in_cycles = severity, "P1", ACTIONS[severity], rule, due
             wo.history.append((int(cycle), "ESCALATED", severity))
-        wo.required_by_cycle = min(wo.required_by_cycle, deadline)  # a deadline is never pushed back
+            wo.required_by_cycle = deadline  # a new, hard deadline starts with the CRITICAL call
+        if wo.severity == "CRITICAL":
+            wo.required_by_cycle = min(wo.required_by_cycle, deadline)  # a hard deadline is never pushed back
+        else:
+            wo.required_by_cycle = deadline  # a HIGH planning target follows the latest cautious estimate
         wo.due_in_cycles = max(0, wo.required_by_cycle - int(cycle))
-        wo.overdue_by = max(0, int(cycle) - wo.required_by_cycle)
+        # only a hard (CRITICAL) deadline can be overdue: the engine is still in service past its cautious failure estimate
+        wo.overdue_by = max(0, int(cycle) - wo.required_by_cycle) if wo.severity == "CRITICAL" else 0
         if estimate is not None:
             wo.rul_estimate, wo.rul_interval_90 = estimate, band
         wo.health_score = round(float(health), 2)

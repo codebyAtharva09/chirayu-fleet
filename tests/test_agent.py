@@ -25,7 +25,8 @@ def test_one_work_order_per_engine_escalates_in_place():
     assert len(agent.work_orders) == 1
     wo = agent.work_orders[1]
     assert [event for _, event, _ in wo.history] == ["OPENED", "ESCALATED"]
-    assert (wo.severity, wo.priority, wo.due_in_cycles) == ("CRITICAL", "P1", 0)
+    # P1: remove at the next stop, at the latest before the cautious failure estimate (cycle 3 + lower bound 10)
+    assert (wo.severity, wo.priority, wo.required_by_cycle, wo.due_in_cycles) == ("CRITICAL", "P1", 13, 10)
 
 
 def test_critical_never_steps_down_without_a_human():
@@ -106,9 +107,14 @@ def test_an_uncertain_call_raises_an_order_that_waits_for_approval():
     assert orders[3]["approval_required"] == ""
 
 
-def test_an_order_past_its_deadline_says_it_is_overdue():
+def test_deadlines_never_start_overdue_and_only_a_hard_deadline_can_be_missed():
     agent = TriageAgent()
-    step(agent, 100, unit=1, rul_hat=40, rul_lo=30, rul_hi=50)   # HIGH: required by cycle 100 + (30 - 20) = 110
-    step(agent, 113, unit=1, rul_hat=14, rul_lo=8, rul_hi=20)    # CRITICAL three cycles after that deadline
+    step(agent, 100, unit=1, rul_hat=40, rul_lo=30, rul_hi=50)   # HIGH: plan by 100 + (30 - 20) = 110
+    assert agent.export()[0]["required_by_cycle"] == 110
+    step(agent, 113, unit=1, rul_hat=24, rul_lo=18, rul_hi=30)   # CRITICAL after the plan-by date: a new hard deadline
     wo = agent.export()[0]
-    assert wo["required_by_cycle"] == 110 and wo["due_in_cycles"] == 0 and wo["overdue_by"] == 3
+    assert wo["severity"] == "CRITICAL" and wo["required_by_cycle"] == 113 + 18 and wo["overdue_by"] == 0
+    step(agent, 125, unit=1, rul_hat=20, rul_lo=16, rul_hi=26)   # a later estimate can't push it back (125+16 > 131)
+    assert agent.export()[0]["required_by_cycle"] == 131
+    step(agent, 134, unit=1, rul_hat=14, rul_lo=10, rul_hi=20)   # still in service past the deadline: overdue
+    assert agent.export()[0]["overdue_by"] == 3

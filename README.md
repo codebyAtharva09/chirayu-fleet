@@ -112,7 +112,7 @@ Scenario: a model trained on FD001 meets FD003 engines that have a second fault 
 | Gate | must beat the champion on unseen engines of both fleets | new fleet RMSE 16.7 → 8.7, old fleet 10.5 → 9.3 |
 | Promote | MLflow alias `champion` moves; the old model is kept as `previous` | trigger to new champion in 2.8 s (laptop) |
 | Canary | checked on the next batch of failures | 8.5 vs 15.5: kept |
-| Release drill | a deliberately broken model is force-promoted | the canary check on the next failures fails and it is rolled back automatically (0.1 s once those labels arrive) |
+| Release drill | a deliberately broken model is force-promoted | the canary check on the next failures fails and it is rolled back automatically (0.1–0.4 s once those labels arrive, depending on the run) |
 
 After every decision has been made, the FD003 test RMSE is confirmed at 21.2 → 10.1.
 

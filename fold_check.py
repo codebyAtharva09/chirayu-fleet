@@ -79,6 +79,18 @@ def trajectories(subset):
             "of_those_flagged_critical_in_time": int(due["true_rul_at_first_critical"].notna().sum())}
 
 
+def cycle_only(data_dir, subset):
+    """How much of the RUL an engine's age alone predicts: LightGBM on the cycle count only, same capped target,
+    scored like the headline (last cycle of each official test engine, truth capped at 125)."""
+    import lightgbm as lgb
+    train, test = load_subset(data_dir, subset)
+    y = np.minimum(train["rul"].to_numpy(), RUL_CAP).astype(float)
+    model = lgb.LGBMRegressor(n_estimators=300, learning_rate=0.05, num_leaves=15, random_state=SEED, verbose=-1)
+    model.fit(train[["cycle"]], y)
+    last = test.sort_values(["unit", "cycle"]).groupby("unit").tail(1)
+    return round(rmse(np.minimum(last["rul"].to_numpy(), RUL_CAP), clip(model.predict(last[["cycle"]]))), 2)
+
+
 def cost_vs_best_fixed(data_dir):
     R = json.loads((ROOT / "artifacts" / "results.json").read_text())
     pc, totals = R["policy_cost"], R["policy_cost"]["totals"]
@@ -118,12 +130,15 @@ if __name__ == "__main__":
     if args.cost_only:
         out = json.loads(path.read_text())
         out["cost_vs_best_fixed_interval"] = cost_vs_best_fixed(args.data)
+        for subset in SUBSETS:
+            out[subset]["cycle_count_only_rmse"] = cycle_only(args.data, subset)
         path.write_text(json.dumps(out, indent=2))
         print(json.dumps(out["cost_vs_best_fixed_interval"], indent=1))
         raise SystemExit
     out = {"cost_vs_best_fixed_interval": cost_vs_best_fixed(args.data)}
     for subset in SUBSETS:
-        out[subset] = {"fold_local_preprocessing": fold_local(args.data, subset),
+        out[subset] = {"cycle_count_only_rmse": cycle_only(args.data, subset),
+                       "fold_local_preprocessing": fold_local(args.data, subset),
                        "test_trajectories": trajectories(subset)}
         print(subset, json.dumps(out[subset]), flush=True)
     (ROOT / "artifacts" / "fold_check.json").write_text(json.dumps(out, indent=2))
