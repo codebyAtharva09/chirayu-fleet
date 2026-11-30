@@ -24,10 +24,11 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
-ENGINES = {"reference_guard": 20, "incoming_gate": 25, "incoming_post": 25, "shadow": 25, "carried": 2}
+# the next failures are split: the first engines are scored in shadow, the rest are the canary's (independent evidence)
+ENGINES = {"reference_guard": 20, "incoming_gate": 25, "incoming_post": 25, "shadow": 12, "carried": 2}
 LEARNING_CURVE = (10, 20, 30)  # new-fleet engines that have failed when the retrain runs (plus all of them)
 GATE_OLD_FLEET_TOLERANCE = 1.10  # the challenger may be at most 10% worse on the old fleet than the champion's OOF error
-COVERAGE_DROP = 0.05  # gate, release check and canary: the 90% band at most 5 points below the model it replaces
+from pm.release import COVERAGE_DROP  # noqa: E402  (one tolerance for gate, release check and canary; see pm/release.py)
 LEARNING_DRAWS = 3    # random draws of new-fleet engines per learning-curve point
 
 
@@ -247,10 +248,11 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
 
         # 7 canary once the next failures are known (simulated here: their labels are scored at once)
         live, _ = registry.load_fleet("fleet-FD001")
-        y_post = capped(post_df)
+        canary_df = post_df[~post_df["unit"].isin(shadow_units)]  # engines the shadow stage never saw
+        y_post = capped(canary_df)
 
         def canary_view(model):
-            pp = release.served_predictions(model, post_df)
+            pp = release.served_predictions(model, canary_df)
             return rmse(pp[:, 0], y_post), float(np.mean((y_post >= pp[:, 1]) & (y_post <= pp[:, 2])))
 
         (new_rmse, new_cov), (old_rmse, old_cov) = canary_view(live), canary_view(champion)
@@ -289,7 +291,7 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         live, _ = registry.load_fleet("fleet-FD001")
         after_check = release.release_check(live, serving, a_guard)  # the same engines as before promotion
         if not after_check["passed"]:
-            registry.rollback(client, "fleet-FD001", "post-promotion label-free check failed")
+            registry.rollback(client, "fleet-FD001", "post-promotion release check failed")
         t_back = time.perf_counter()
         served_after = http.get("/health").json()["champion_versions"]["FD001"]
 
@@ -342,9 +344,13 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
                 view = test_view(model, b_te)
                 m_rmse, m_cov = canary_view(model)
                 pg = release.served_predictions(model, gate_df)
+                m_guard = rmse(release.served_predictions(model, a_guard)[:, 0], y_guard)
+                m_gcov = float(np.mean((y_gate >= pg[:, 1]) & (y_gate <= pg[:, 2])))
                 draws.append({"FD003_test_rmse": view["rmse"], "near_failure_flagged_critical": view["near_failure_flagged_critical"],
                               "early_critical_21_40": view["critical_with_true_rul_21_40"],
-                              "gate": bool(rmse(pg[:, 0], y_gate) < gate["FD003_held_out"]["champion"]),
+                              "gate": bool(rmse(pg[:, 0], y_gate) < gate["FD003_held_out"]["champion"]
+                                           and m_guard <= GATE_OLD_FLEET_TOLERANCE * own
+                                           and m_gcov >= gate["FD003_band_coverage"]["champion"] - COVERAGE_DROP),
                               "release_check": release.release_check(model, champion, a_guard)["passed"],
                               "canary": bool(m_rmse <= 1.05 * old_rmse
                                              and m_cov >= min(release.NOMINAL_COVERAGE, old_cov) - COVERAGE_DROP)})
@@ -352,7 +358,8 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
                           "FD003_test_rmse": [round(x["FD003_test_rmse"], 2) for x in draws],
                           "near_failure_flagged_critical": [x["near_failure_flagged_critical"] for x in draws],
                           "early_critical_21_40": [x["early_critical_21_40"] for x in draws],
-                          "passed_gate_check_canary": sum(x["gate"] and x["release_check"] and x["canary"] for x in draws)})
+                          "passed_gate_check_canary": sum(x["gate"] and x["release_check"] and x["canary"] for x in draws),
+                          "passed": {k: sum(x[k] for x in draws) for k in ("gate", "release_check", "canary")}})
         confirmation = {"FD003_test": {"champion": test_view(champion, b_te), "in_service": test_view(serving, b_te)},
                         "FD001_test": {"champion": test_view(champion, a_te), "in_service": test_view(serving, a_te)}}
         out = {

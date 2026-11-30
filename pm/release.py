@@ -25,6 +25,13 @@ MAX_CRITICAL_DISAGREEMENT = 0.05
 # answer is known: on engines whose failures are on record (the guard engines; their labels are history, not the new
 # fleet's future) that the new release never trained on. Rule: coverage at least the band's target (90%) minus 5
 # points. Not against the old release: those engines were in its training data, so its coverage there is inflated.
+# On 20 engines the engine-level 95% interval of a coverage figure is about +/-6 points, so this check reliably
+# catches gross miscalibration (a band at half its width) and usually a band at 0.75x; a band at 0.9x is within
+# sampling noise. Coverage rules used across the release, all with this one tolerance:
+#   gate:          challenger's coverage on the new fleet's held-out engines >= champion's - COVERAGE_DROP
+#   release check: coverage on unseen engines with recorded failures >= NOMINAL_COVERAGE - COVERAGE_DROP
+#   canary:        coverage on the next failures >= min(NOMINAL_COVERAGE, previous model's) - COVERAGE_DROP
+#                  (so an old model that was badly calibrated on the new fleet sets a low bar: disclosed)
 NOMINAL_COVERAGE = 0.90
 COVERAGE_DROP = 0.05
 
@@ -119,19 +126,28 @@ def drills(bundle):
             "the 90% band at half its width": narrow(0.5)}
 
 
-def coverage(model, engines):
-    """Share of cycles whose truth (capped at 125) lies inside the 90% band, on engines with a recorded failure."""
+def coverage(model, engines, interval=False, boots=1000, seed=0):
+    """Share of cycles whose truth (capped at 125) lies inside the 90% band, on engines with a recorded failure; with
+    interval=True also an engine-level bootstrap 95% interval (cycles of one engine are correlated)."""
     p = served_predictions(model, engines)
-    y = np.minimum(engines.sort_values(["unit", "cycle"])["rul"].to_numpy(), RUL_CAP)
-    return float(np.mean((y >= p[:, 1]) & (y <= p[:, 2])))
+    e = engines.sort_values(["unit", "cycle"])
+    y = np.minimum(e["rul"].to_numpy(), RUL_CAP)
+    hit = (y >= p[:, 1]) & (y <= p[:, 2])
+    if not interval:
+        return float(hit.mean())
+    units = e["unit"].to_numpy()
+    rows = {u: np.flatnonzero(units == u) for u in np.unique(units)}
+    keys, rng = list(rows), np.random.default_rng(seed)
+    boot = [hit[np.concatenate([rows[keys[i]] for i in rng.choice(len(keys), len(keys))])].mean() for _ in range(boots)]
+    return float(hit.mean()), [round(float(np.percentile(boot, q)), 3) for q in (2.5, 97.5)]
 
 
 def calibration_check(new, old, engines, nominal=NOMINAL_COVERAGE, drop=COVERAGE_DROP):
     """The new release's 90% band on engines whose failures are on record and that it never trained on: coverage at
     least `nominal - drop`. The old release's coverage is reported for context only (it may have trained on them)."""
-    a, b = coverage(new, engines), coverage(old, engines)
-    return {"band_coverage": round(a, 4), "previous_band_coverage": round(b, 4), "minimum": round(nominal - drop, 4),
-            "passed": bool(a >= nominal - drop)}
+    (a, ci), b = coverage(new, engines, interval=True), coverage(old, engines)
+    return {"band_coverage": round(a, 4), "band_coverage_95ci": ci, "previous_band_coverage": round(b, 4),
+            "minimum": round(nominal - drop, 4), "engines": int(engines["unit"].nunique()), "passed": bool(a >= nominal - drop)}
 
 
 def label_free_check(new, old, engines, critical=20, near=NEAR_FAILURE, limit=MAX_CRITICAL_DISAGREEMENT):

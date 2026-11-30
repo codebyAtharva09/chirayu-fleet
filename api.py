@@ -46,6 +46,7 @@ ARTIFACTS = ROOT / "artifacts"
 CLOSURES = Path(os.environ.get("CMMS_STORE", ROOT / "cmms" / "closures.json"))
 MAX_UNIT = int(os.environ.get("TELIPORT_MAX_UNIT", 99_999))            # engine ids accepted on the stream
 MAX_LIVE_ENGINES = int(os.environ.get("TELIPORT_MAX_LIVE_ENGINES", 20_000))  # bounded memory per process
+MAX_CYCLES_PER_LIFE = int(os.environ.get("TELIPORT_MAX_CYCLES_PER_LIFE", 2_000))  # C-MAPSS lives end by ~550 cycles
 
 def require_key(request: Request, x_api_key: str | None = Header(default=None)):
     """With TELIPORT_API_KEY set, every endpoint but /health and the API docs needs the X-API-Key header."""
@@ -430,12 +431,12 @@ def get_work_order(wo_id: str):
 @app.post("/work-orders/{wo_id}/acknowledge")
 def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
     """A technician takes the order: it stays open for the agent (it can still escalate) but is now owned."""
-    wo = find(wo_id)
-    if wo["status"] == "awaiting approval":
-        raise HTTPException(409, f"{wo_id} needs an engineer's approval first (POST /work-orders/{wo_id}/approve)")
-    if wo["status"] != "open":
-        raise HTTPException(409, f"{wo_id} is {wo['status']}")
-    with _store_lock:
+    with _store_lock:  # the status is read and the acknowledgement written together
+        wo = find(wo_id)
+        if wo["status"] == "awaiting approval":
+            raise HTTPException(409, f"{wo_id} needs an engineer's approval first (POST /work-orders/{wo_id}/approve)")
+        if wo["status"] != "open":
+            raise HTTPException(409, f"{wo_id} is {wo['status']}")
         store = acknowledgements()
         if wo_id in store:
             raise HTTPException(409, f"{wo_id} is acknowledged")
@@ -449,7 +450,7 @@ def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
 class Approval(BaseModel):
     engineer: str = Field(min_length=1, max_length=120)
     decision: Literal["approve", "reject"] = "approve"
-    note: str = ""
+    note: str = Field("", max_length=2000)
 
 
 def approvals():
@@ -462,10 +463,10 @@ def approve_work_order(wo_id: str, approval: Approval):
     """An engineer decides an order the agent raised on an uncertain (E2) or contradicted (E1) call. Approved: it is
     executed like any other order. Rejected: it is closed as no fault found, so it stays muted unless the engine gets
     worse. Orders that need no approval are refused (409)."""
-    wo = find(wo_id)
-    if not wo.get("approval_required"):
-        raise HTTPException(409, f"{wo_id} does not need approval")
-    with _store_lock:
+    with _store_lock:  # the status is read and the decision written together
+        wo = find(wo_id)
+        if not wo.get("approval_required"):
+            raise HTTPException(409, f"{wo_id} does not need approval")
         store = approvals()
         if wo["status"] == "closed" or wo_id in store:
             raise HTTPException(409, f"{wo_id} is already decided")
@@ -532,6 +533,8 @@ def _stream_reading(subset, unit, reading):
     fleet, version = fleet_model(subset)
     engine = _live.setdefault((subset, unit), {"life": 1, "stream": None, "state": None})
     stream = engine["stream"]
+    if reading.cycle > MAX_CYCLES_PER_LIFE:  # bounds the history each reading is scored against
+        raise HTTPException(422, f"cycle {reading.cycle} is beyond one life ({MAX_CYCLES_PER_LIFE}); close the order and start a new life")
     if stream and reading.cycle != stream.rows[-1]["cycle"] + 1:
         raise HTTPException(409, f"expected cycle {stream.rows[-1]['cycle'] + 1} for engine {unit}, got {reading.cycle}")
     if stream is None or stream.fleet is not fleet:  # new life, or a new champion: rebuild on the served model
