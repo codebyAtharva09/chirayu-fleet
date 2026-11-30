@@ -79,6 +79,37 @@ def trajectories(subset):
             "of_those_flagged_critical_in_time": int(due["true_rul_at_first_critical"].notna().sum())}
 
 
+def deadlines(subset):
+    """The agent's work-order deadlines on every cycle of the unseen test engines, against NASA's true failure cycle
+    (last cycle + true RUL): does any order turn CRITICAL past its own deadline, and does every hard deadline fall
+    before the real failure? (The replay never removes an engine, so an order left open past its deadline is
+    reported as overdue at the end of the record.)"""
+    from pm.agent import TriageAgent
+    s = pd.read_csv(ROOT / "artifacts" / f"stream_{subset}.csv")
+    rows = []
+    for unit, g in s.groupby("unit"):
+        agent, crit_at, deadline = TriageAgent(fleet=subset), None, None
+        for r in g.itertuples():
+            before = agent.work_orders.get(unit)
+            was_critical = before is not None and before.severity == "CRITICAL"
+            agent.step(unit, r.cycle, r.pred, r.lo90, r.hi90, r.health, False)
+            wo = agent.work_orders.get(unit)
+            if wo is not None and wo.severity == "CRITICAL" and not was_critical:
+                crit_at, deadline = int(r.cycle), int(wo.required_by_cycle)
+        if crit_at is None:
+            continue
+        failure = int(g["cycle"].iloc[-1] + g["true_rul"].iloc[-1])
+        final = agent.work_orders[unit]
+        rows.append({"late_at_escalation": crit_at > deadline,
+                     "margin": failure - int(final.required_by_cycle),
+                     "overdue_at_end": final.overdue_by > 0})
+    df = pd.DataFrame(rows)
+    return {"critical_orders": len(df), "escalated_past_own_deadline": int(df["late_at_escalation"].sum()),
+            "hard_deadline_before_true_failure": int((df["margin"] > 0).sum()),
+            "margin_cycles_median": float(df["margin"].median()), "margin_cycles_min": int(df["margin"].min()),
+            "left_open_past_deadline_at_record_end": int(df["overdue_at_end"].sum())}
+
+
 def cycle_only(data_dir, subset):
     """How much of the RUL an engine's age alone predicts: LightGBM on the cycle count only, same capped target,
     scored like the headline (last cycle of each official test engine, truth capped at 125)."""
@@ -132,12 +163,14 @@ if __name__ == "__main__":
         out["cost_vs_best_fixed_interval"] = cost_vs_best_fixed(args.data)
         for subset in SUBSETS:
             out[subset]["cycle_count_only_rmse"] = cycle_only(args.data, subset)
+            out[subset]["work_order_deadlines"] = deadlines(subset)
         path.write_text(json.dumps(out, indent=2))
         print(json.dumps(out["cost_vs_best_fixed_interval"], indent=1))
         raise SystemExit
     out = {"cost_vs_best_fixed_interval": cost_vs_best_fixed(args.data)}
     for subset in SUBSETS:
         out[subset] = {"cycle_count_only_rmse": cycle_only(args.data, subset),
+                       "work_order_deadlines": deadlines(subset),
                        "fold_local_preprocessing": fold_local(args.data, subset),
                        "test_trajectories": trajectories(subset)}
         print(subset, json.dumps(out[subset]), flush=True)

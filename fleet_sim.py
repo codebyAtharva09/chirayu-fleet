@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from pm.data import load_subset
+from pm.data import default_data_dir, load_subset
 
 ROOT = Path(__file__).resolve().parent
 
@@ -40,7 +40,7 @@ def main():
     ap = argparse.ArgumentParser()
     # 127.0.0.1, not "localhost": on Windows "localhost" tries IPv6 first and stalls about 2 s per request
     ap.add_argument("--api", default="http://127.0.0.1:8000")
-    ap.add_argument("--data", default=str(ROOT.parent / "data" / "CMAPSS"))
+    ap.add_argument("--data", default=str(default_data_dir()))
     ap.add_argument("--fleet", default="FD001")
     ap.add_argument("--engines", type=int, default=5, help="how many test engines to stream")
     ap.add_argument("--rate", type=float, default=0.0, help="seconds between cycles (0 = as fast as possible)")

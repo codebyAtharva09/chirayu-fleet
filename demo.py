@@ -248,11 +248,18 @@ def main():
         timings["bad release -> rolled back (s)"] = outcome["timings_seconds"]["bad_release_to_rollback"]
 
         # 7 ------------------------------------------------------------------------------------------------
-        step(7, "Live switch: a re-released model scores in shadow, then is promoted while the API runs", args.pace)
+        step(7, "Live switch: a different model scores in shadow, then is promoted while the API runs", args.pace)
         client = registry.setup("teliport-pm")
         before = registry.alias_version(client, "fleet-FD001", "champion")
+        # a genuinely different release: the same bundle with only 3 of its 5 fold LightGBM models and no CNN-GRU,
+        # so shadow scoring has a real difference to measure
+        from pm.serving import FleetModel
+        variant = FleetModel.load(ROOT / "serving" / "FD001.pkl")
+        variant.lgb_models, variant.w, variant.version = variant.lgb_models[:3], 1.0, variant.version + "-3of5"
+        variant_path = scratch / "FD001_variant.pkl"
+        variant.save(variant_path)
         with mlflow.start_run(run_name="demo: new release of fleet-FD001"), contextlib.redirect_stderr(io.StringIO()):
-            new = registry.register_bundle(ROOT / "serving" / "FD001.pkl", "fleet-FD001", {"role": "new release (demo)"})
+            new = registry.register_bundle(variant_path, "fleet-FD001", {"role": "new release (demo): 3 of 5 fold models"})
         registry.set_challenger(client, "fleet-FD001", new)
         time.sleep(5.5)  # the API re-reads aliases every 5 s
         life2 = [{**r, "cycle": i + 1} for i, r in enumerate(a_rows)][1:21]  # engine a, life 2, cycles 2-21
@@ -261,8 +268,8 @@ def main():
         shadow = api.get("/fleets/FD001/shadow").get(new)
         expect(shadow and shadow["readings"] >= len(life2) - 2, f"shadow scoring: {shadow}")
         say(f"v{new} in shadow beside v{before}: {shadow['readings']} live readings scored, mean RUL difference "
-            f"{shadow['mean_abs_rul_difference']} cycles, same level {shadow['same_level_share']:.0%} (the same weights "
-            "re-released: this drills the release path)")
+            f"{shadow['mean_abs_rul_difference']} cycles, same level {shadow['same_level_share']:.0%} (a different "
+            "release: 3 of the 5 fold models, no CNN-GRU)")
         registry.promote(client, "fleet-FD001", new)
         timings["promotion -> API serving it (s)"] = wait_for_champion(api, "FD001", new)
         say(f"fleet-FD001 v{before} -> v{new}: the running API switched in {timings['promotion -> API serving it (s)']:.1f} s")
