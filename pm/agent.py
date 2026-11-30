@@ -10,7 +10,7 @@ ACTIONS = {
 
 @dataclass
 class AgentConfig:
-    critical_rul: float = 20      # 95% lower bound at or below this -> pull the engine now. The replay's cost sweep
+    critical_rul: float = 20      # lower edge of the 90% band at or below this -> pull the engine now. The replay's cost sweep
                                   # makes 20 the cheapest threshold once an in-service failure costs >= 30 planned
                                   # visits (safety-critical engines); 15 would be cheaper only below that
     high_rul: float = 40          # -> schedule maintenance and order parts

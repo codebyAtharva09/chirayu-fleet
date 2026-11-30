@@ -20,10 +20,13 @@ from .features import build_features
 # retrain's disagreement is that gap: the check errs on the side of blocking.
 NEAR_FAILURE = 60            # cycles: the old release's estimate at or below this
 MAX_CRITICAL_DISAGREEMENT = 0.05
-# The agent acts on the band's lower edge, so the band is checked too: the same CRITICAL call from the lower edge.
-# A retrain recalibrates the band, so genuine retrains differ more here (4.7-5.2% over three splits); a band made
-# too narrow, or a defect in the model, moves far more. The limit sits about 1.5x above the largest genuine one.
-MAX_BAND_DISAGREEMENT = 0.08
+# The band cannot be judged by comparing it with the old model's: a genuine retrain on new data shifts the band's
+# CRITICAL calls as much as narrowing it by 10-20% does (measured on three splits). So the band is checked where its
+# answer is known: on engines whose failures are on record (the guard engines; their labels are history, not the new
+# fleet's future) that the new release never trained on. Rule: coverage at least the band's target (90%) minus 5
+# points. Not against the old release: those engines were in its training data, so its coverage there is inflated.
+NOMINAL_COVERAGE = 0.90
+COVERAGE_DROP = 0.05
 
 def features(bundle, df):
     """The bundle's own preprocessing and features for a multi-engine frame (each step is causal per engine)."""
@@ -44,7 +47,9 @@ def served_predictions(bundle, df):
 def retrain(champion, train, fit_lgb, params=None, seed=SEED):
     """A challenger bundle: the champion's preprocessing, health monitor and fault fingerprint kept, its LightGBM
     fold models refit on `train` (engines grouped into folds), its 90% band recalibrated on their out-of-fold
-    errors. The CNN-GRU is not retrained, so the challenger serves LightGBM only (w = 1)."""
+    errors. The CNN-GRU is not retrained, so the challenger serves LightGBM only (w = 1). The kept preprocessing and the
+    tuned LightGBM settings were fitted on the champion's whole fleet, including any guard engines held out later: they
+    are unsupervised or hyperparameters, so this flatters the guard comparison only slightly."""
     train = train.sort_values(["unit", "cycle"]).reset_index(drop=True)
     F, y = features(champion, train), np.minimum(train["rul"].to_numpy(), RUL_CAP).astype(float)
     units = train["unit"].to_numpy()
@@ -99,33 +104,52 @@ def drills(bundle):
                                          for r, (m, s) in st.items()}
         return broken
 
-    def narrow():
+    def narrow(factor):
         broken = copy.deepcopy(bundle)
-        broken.conformal.lo_, broken.conformal.hi_ = broken.conformal.lo_ / 2, broken.conformal.hi_ / 2
-        broken.version += "-drill-narrow-band"
+        broken.conformal.lo_, broken.conformal.hi_ = broken.conformal.lo_ * factor, broken.conformal.hi_ * factor
+        broken.version += f"-drill-band-x{factor}"
         return broken
 
     return {"all feature columns shifted by one": misaligned(bundle),
             "the two most important feature columns swapped": _columns(bundle, swap, "swap"),
             "one sensor's scale wrong (x10)": stats(scale=10.0),
             "one sensor's offset wrong (+1 standard deviation)": stats(shift=1.0),
-            "the 90% band half as wide (miscalibrated)": narrow()}
+            "the 90% band at 0.9x its width": narrow(0.9),
+            "the 90% band at 0.75x its width": narrow(0.75),
+            "the 90% band at half its width": narrow(0.5)}
 
 
-def label_free_check(new, old, engines, critical=20, near=NEAR_FAILURE, limit=MAX_CRITICAL_DISAGREEMENT,
-                     band_limit=MAX_BAND_DISAGREEMENT):
+def coverage(model, engines):
+    """Share of cycles whose truth (capped at 125) lies inside the 90% band, on engines with a recorded failure."""
+    p = served_predictions(model, engines)
+    y = np.minimum(engines.sort_values(["unit", "cycle"])["rul"].to_numpy(), RUL_CAP)
+    return float(np.mean((y >= p[:, 1]) & (y <= p[:, 2])))
+
+
+def calibration_check(new, old, engines, nominal=NOMINAL_COVERAGE, drop=COVERAGE_DROP):
+    """The new release's 90% band on engines whose failures are on record and that it never trained on: coverage at
+    least `nominal - drop`. The old release's coverage is reported for context only (it may have trained on them)."""
+    a, b = coverage(new, engines), coverage(old, engines)
+    return {"band_coverage": round(a, 4), "previous_band_coverage": round(b, 4), "minimum": round(nominal - drop, 4),
+            "passed": bool(a >= nominal - drop)}
+
+
+def label_free_check(new, old, engines, critical=20, near=NEAR_FAILURE, limit=MAX_CRITICAL_DISAGREEMENT):
     """Agreement of a new release with the one it replaces on known-good engines, from readings alone (no failure
     labels): every estimate finite, and the same side of the CRITICAL threshold (estimate at or below `critical`) on
-    all but `limit` of the cycles where the old release puts the engine within `near` cycles of failure; and the same
-    call from the band's lower edge (what the agent acts on) on all but `band_limit` of them."""
+    all but `limit` of the cycles where the old release puts the engine within `near` cycles of failure."""
     a, b = served_predictions(new, engines), served_predictions(old, engines)
     finite = bool(np.isfinite(a).all())
     close = b[:, 0] <= near
     disagree = float(np.mean((a[close, 0] <= critical) != (b[close, 0] <= critical))) if finite else 1.0
-    band = float(np.mean((a[close, 1] <= critical) != (b[close, 1] <= critical))) if finite else 1.0
     diff = np.abs(a[close, 0] - b[close, 0]) if finite else np.array([np.inf])
     return {"critical_call_disagreement": round(disagree, 4), "limit": limit, "all_finite": finite,
-            "band_call_disagreement": round(band, 4), "band_limit": band_limit,
             "near_failure_cycles": int(close.sum()), "mean_abs_rul_difference_near_failure": round(float(diff.mean()), 2),
             "p95_abs_rul_difference_near_failure": round(float(np.percentile(diff, 95)), 2),
-            "passed": bool(finite and disagree <= limit and band <= band_limit)}
+            "passed": bool(finite and disagree <= limit)}
+
+
+def release_check(new, old, engines):
+    """Both checks a release must pass before promotion: label-free agreement, and band calibration on history."""
+    lf, cal = label_free_check(new, old, engines), calibration_check(new, old, engines)
+    return {**lf, "calibration": cal, "passed": bool(lf["passed"] and cal["passed"])}

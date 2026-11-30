@@ -26,8 +26,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 ENGINES = {"reference_guard": 20, "incoming_gate": 25, "incoming_post": 25, "shadow": 25, "carried": 2}
 LEARNING_CURVE = (10, 20, 30)  # new-fleet engines that have failed when the retrain runs (plus all of them)
-GATE_OLD_FLEET_TOLERANCE = 1.10
-CANARY_MIN_COVERAGE = 0.80  # the 90% band must still hold the truth on at least 80% of the next failures' cycles  # the challenger may be at most 10% worse on the old fleet than the champion's OOF error
+GATE_OLD_FLEET_TOLERANCE = 1.10  # the challenger may be at most 10% worse on the old fleet than the champion's OOF error
+COVERAGE_DROP = 0.05  # gate, release check and canary: the 90% band at most 5 points below the model it replaces
+LEARNING_DRAWS = 3    # random draws of new-fleet engines per learning-curve point
 
 
 def rmse(a, b):
@@ -175,6 +176,19 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         split = [abs(b - truth[(u, c)]) < abs(a - truth[(u, c)]) for u, c, a, b, la, lb in logged if la != lb]
         shadow["level_disagreements"] = len(split)
         shadow["challenger_closer_to_truth_when_levels_differ"] = round(float(np.mean(split)), 3) if split else None
+        # an engine-level bootstrap: readings of one engine are correlated, engines are the independent unit
+        by_engine = {}
+        for (u, c, a, b, la, lb) in logged:
+            if la != lb:
+                by_engine.setdefault(u, []).append(abs(b - truth[(u, c)]) < abs(a - truth[(u, c)]))
+        if by_engine:
+            keys, srng, boots = list(by_engine), np.random.default_rng(seed), []
+            for _ in range(1000):
+                pick = srng.choice(len(keys), len(keys), replace=True)
+                vals = [x for i in pick for x in by_engine[keys[i]]]
+                boots.append(np.mean(vals))
+            shadow["closer_95ci_engine_bootstrap"] = [round(float(np.percentile(boots, q)), 3) for q in (2.5, 97.5)]
+            shadow["engines_with_disagreements"] = len(keys)
         shadow["all_answers_finite"] = all(a is not None and b is not None for _, _, a, b, _, _ in logged)
 
         t_gate = time.perf_counter()  # shadow runs on calendar time in service: not part of the decision time
@@ -198,12 +212,13 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
                                 "challenger_minus_champion_95ci": [round(float(np.percentile(boot, q)), 2) for q in (2.5, 97.5)],
                                 "champion_out_of_fold_all_engines": champion_oof}}
         gate_passed = bool(gate["FD003_held_out"]["challenger"] < gate["FD003_held_out"]["champion"]
-                           and g_guard <= GATE_OLD_FLEET_TOLERANCE * own)
+                           and g_guard <= GATE_OLD_FLEET_TOLERANCE * own
+                           and gate["FD003_band_coverage"]["challenger"] >= gate["FD003_band_coverage"]["champion"] - COVERAGE_DROP)
 
         # 5 label-free release check BEFORE promotion, on the artifact the API would load from the registry
         staged, staged_v = registry.load_fleet("fleet-FD001", alias="challenger")
         assert staged_v == v2
-        lf = release.label_free_check(staged, champion, a_guard)
+        lf = release.release_check(staged, champion, a_guard)
         promoted = bool(gate_passed and lf["passed"] and shadow["all_answers_finite"])
         api_switch = None
         if promoted:
@@ -213,7 +228,7 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         # measured after the decision, so not in its time: the variation a release check must tolerate, i.e. the
         # same retrain with another random seed
         twin, _ = release.retrain(champion, train, fit_lgb, tuned_params("FD001"), seed + 1000)
-        seed_only = release.label_free_check(twin, challenger, a_guard)
+        seed_only = release.release_check(twin, challenger, a_guard)
 
         # 6 open orders carried across the switch: the rest of the shadow engines' lives on the new champion
         carried = []
@@ -240,8 +255,9 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
 
         (new_rmse, new_cov), (old_rmse, old_cov) = canary_view(live), canary_view(champion)
         canary = {"new_champion": new_rmse, "previous": old_rmse, "band_coverage": new_cov,
-                  "previous_band_coverage": old_cov, "min_coverage": CANARY_MIN_COVERAGE}
-        canary["passed"] = bool(new_rmse <= 1.05 * old_rmse and new_cov >= CANARY_MIN_COVERAGE)
+                  "previous_band_coverage": old_cov, "max_coverage_drop": COVERAGE_DROP}
+        canary["minimum_coverage"] = min(release.NOMINAL_COVERAGE, old_cov) - COVERAGE_DROP  # target or the old model
+        canary["passed"] = bool(new_rmse <= 1.05 * old_rmse and new_cov >= canary["minimum_coverage"])
         if promoted and not canary["passed"]:
             registry.rollback(client, "fleet-FD001", "canary failed")
         serving = challenger if promoted and canary["passed"] else champion
@@ -257,20 +273,21 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
                 vd = registry.register_bundle(bpath, "fleet-FD001", {"role": "release drill", "defect": name})
             registry.set_challenger(client, "fleet-FD001", vd)
             staged, _ = registry.load_fleet("fleet-FD001", alias="challenger")
-            check = release.label_free_check(staged, serving, a_guard)
+            check = release.release_check(staged, serving, a_guard)
             c_rmse, c_cov = canary_view(staged)
+            ref_rmse, ref_cov = canary_view(serving)
             drill_table[name] = {"version": vd, **check, "blocked_before_promotion": not check["passed"],
-                                 "canary_rmse": c_rmse, "canary_previous": canary["previous"] if not promoted else canary["new_champion"],
-                                 "canary_band_coverage": c_cov,
-                                 "caught_by_canary": bool(c_rmse > 1.05 * (canary["new_champion"] if promoted else canary["previous"])
-                                                          or c_cov < CANARY_MIN_COVERAGE)}
+                                 "canary_rmse": c_rmse, "canary_previous": ref_rmse, "canary_band_coverage": c_cov,
+                                 "canary_previous_band_coverage": ref_cov,
+                                 "caught_by_canary": bool(c_rmse > 1.05 * ref_rmse
+                                                          or c_cov < min(release.NOMINAL_COVERAGE, ref_cov) - COVERAGE_DROP)}
         forced_name = "the two most important feature columns swapped"
         forced_v = drill_table[forced_name]["version"]
         registry.promote(client, "fleet-FD001", forced_v)  # an operator bypasses the release checks
         t_bad = time.perf_counter()
         served_bad = http.get("/health").json()["champion_versions"]["FD001"]
         live, _ = registry.load_fleet("fleet-FD001")
-        after_check = release.label_free_check(live, serving, a_guard[a_guard["unit"].isin(guard[:8])])
+        after_check = release.release_check(live, serving, a_guard)  # the same engines as before promotion
         if not after_check["passed"]:
             registry.rollback(client, "fleet-FD001", "post-promotion label-free check failed")
         t_back = time.perf_counter()
@@ -299,7 +316,15 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         for u in near_units:
             level, codes, alarm = triage(champion, b_te[b_te["unit"] == u].drop(columns=["unit", "rul"]), int(u))
             before[int(u)] = {"level": level, "reviews": codes, "health_alarm": alarm}
-        fallback = {"near_failure": len(near_units),
+        far_units = y_last.index[y_last > 60]  # engines far from failure: how often do the same routes flag them?
+        far = {}
+        for u in far_units:
+            level, codes, alarm = triage(champion, b_te[b_te["unit"] == u].drop(columns=["unit", "rul"]), int(u))
+            far[int(u)] = {"level": level, "reviews": codes, "health_alarm": alarm}
+        fallback = {"near_failure": len(near_units), "far_from_failure": len(far_units),
+                    "far_high_or_critical": sum(v["level"] in ("HIGH", "CRITICAL") for v in far.values()),
+                    "far_flagged_by_any_route": sum(v["level"] != "NORMAL" or v["health_alarm"] or bool(v["reviews"])
+                                                    for v in far.values()),
                     "critical": sum(v["level"] == "CRITICAL" for v in before.values()),
                     "high_or_critical": sum(v["level"] in ("HIGH", "CRITICAL") for v in before.values()),
                     "health_alarm_or_review": sum(v["health_alarm"] or bool(v["reviews"]) for v in before.values()),
@@ -309,13 +334,25 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         curve = []
         new_units = sorted(b_new["unit"].unique())
         for n in [k for k in learning_curve if k < len(new_units)] + [len(new_units)]:
-            part = b_new[b_new["unit"].isin(np.random.default_rng(seed).choice(new_units, n, replace=False))]
-            model, _ = release.retrain(champion, pd.concat([a_tr[~a_tr["unit"].isin(guard)], part], ignore_index=True),
-                                       fit_lgb, tuned_params("FD001"), seed)
-            view = test_view(model, b_te)
-            curve.append({"new_fleet_engines": n, "FD003_test_rmse": view["rmse"],
-                          "near_failure_flagged_critical": view["near_failure_flagged_critical"],
-                          "early_critical_21_40": view["critical_with_true_rul_21_40"]})
+            draws = []
+            for d in range(LEARNING_DRAWS if n < len(new_units) else 1):  # every draw passes the same checks
+                part = b_new[b_new["unit"].isin(np.random.default_rng(seed + d).choice(new_units, n, replace=False))]
+                model, _ = release.retrain(champion, pd.concat([a_tr[~a_tr["unit"].isin(guard)], part], ignore_index=True),
+                                           fit_lgb, tuned_params("FD001"), seed + d)
+                view = test_view(model, b_te)
+                m_rmse, m_cov = canary_view(model)
+                pg = release.served_predictions(model, gate_df)
+                draws.append({"FD003_test_rmse": view["rmse"], "near_failure_flagged_critical": view["near_failure_flagged_critical"],
+                              "early_critical_21_40": view["critical_with_true_rul_21_40"],
+                              "gate": bool(rmse(pg[:, 0], y_gate) < gate["FD003_held_out"]["champion"]),
+                              "release_check": release.release_check(model, champion, a_guard)["passed"],
+                              "canary": bool(m_rmse <= 1.05 * old_rmse
+                                             and m_cov >= min(release.NOMINAL_COVERAGE, old_cov) - COVERAGE_DROP)})
+            curve.append({"new_fleet_engines": n, "draws": len(draws),
+                          "FD003_test_rmse": [round(x["FD003_test_rmse"], 2) for x in draws],
+                          "near_failure_flagged_critical": [x["near_failure_flagged_critical"] for x in draws],
+                          "early_critical_21_40": [x["early_critical_21_40"] for x in draws],
+                          "passed_gate_check_canary": sum(x["gate"] and x["release_check"] and x["canary"] for x in draws)})
         confirmation = {"FD003_test": {"champion": test_view(champion, b_te), "in_service": test_view(serving, b_te)},
                         "FD001_test": {"champion": test_view(champion, a_te), "in_service": test_view(serving, a_te)}}
         out = {
@@ -367,6 +404,12 @@ def main():
         ct = r["test_confirmation_after_decision"]["FD003_test"]
         repeats.append({"seed": s, "gate": r["gate"]["FD003_held_out"], "promoted": r["promoted"],
                         "label_free_disagreement": r["label_free_check"]["critical_call_disagreement"],
+                        "guard_band_coverage": [r["label_free_check"]["calibration"]["previous_band_coverage"],
+                                                r["label_free_check"]["calibration"]["band_coverage"]],
+                        "seed_only_disagreement": r["seed_only_variation"]["critical_call_disagreement"],
+                        "drill_metrics": {k: {"disagreement": v["critical_call_disagreement"],
+                                              "band_coverage": v["calibration"]["band_coverage"]}
+                                          for k, v in r["release_drills"].items()},
                         "drills_blocked": {k: v["blocked_before_promotion"] for k, v in r["release_drills"].items()},
                         "FD003_near_failure_critical": [ct["champion"]["near_failure_flagged_critical"],
                                                         ct["in_service"]["near_failure_flagged_critical"],

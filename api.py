@@ -70,17 +70,17 @@ class Engine(BaseModel):
 
 
 class Closure(BaseModel):
-    technician: str = Field(min_length=1)
-    finding: str = Field(min_length=1, description="what the inspection found, e.g. 'HPC blade erosion'")
+    technician: str = Field(min_length=1, max_length=120)
+    finding: str = Field(min_length=1, max_length=2000, description="what the inspection found, e.g. 'HPC blade erosion'")
     outcome: Literal["repaired", "no_fault_found"] = Field(
         "repaired", description="close-out code: repaired (the engine was serviced and starts a new life) or "
                                 "no_fault_found (a false alarm: the engine stays monitored)")
-    action_taken: str = "component replaced"
+    action_taken: str = Field("component replaced", max_length=500)
 
 
 class Acknowledgement(BaseModel):
-    technician: str = Field(min_length=1)
-    note: str = ""
+    technician: str = Field(min_length=1, max_length=120)
+    note: str = Field("", max_length=2000)
 
 
 ALIAS_TTL = 5.0   # seconds between checks of a fleet's champion alias (a rollback is served within this)
@@ -92,7 +92,7 @@ _shadow = {}      # fleet -> (FleetModel, registry version) of the challenger sc
 _live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state": last assessment}
 _live_orders = {}  # wo_id -> work order raised from the stream
 _events = deque(maxlen=500)  # recent work-order events, newest last
-_store_lock = threading.Lock()  # read-modify-write of the closure / acknowledgement / approval files
+_store_lock = threading.RLock()  # read-modify-write of the closure / acknowledgement / approval files
 _db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
 
 
@@ -447,7 +447,7 @@ def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
 
 
 class Approval(BaseModel):
-    engineer: str = Field(min_length=1)
+    engineer: str = Field(min_length=1, max_length=120)
     decision: Literal["approve", "reject"] = "approve"
     note: str = ""
 
@@ -484,12 +484,13 @@ def close_work_order(wo_id: str, closure: Closure):
     """A technician closes the order with an outcome code. "repaired" marks a streamed engine serviced: its
     next readings start a new life with a fresh history, as after an overhaul. "no_fault_found" leaves the
     engine in service and monitored; its order stays muted unless the engine gets worse."""
-    wo = find(wo_id)
-    if wo["status"] == "closed":
-        raise HTTPException(409, f"{wo_id} is already closed")
-    if wo["status"] == "awaiting approval":  # an uncertain call is decided by an engineer, never closed around them
-        raise HTTPException(409, f"{wo_id} needs an engineer's decision first (POST /work-orders/{wo_id}/approve)")
-    save_closure(wo, closure)
+    with _store_lock:  # status read and closure written together: a concurrent approve or close cannot interleave
+        wo = find(wo_id)
+        if wo["status"] == "closed":
+            raise HTTPException(409, f"{wo_id} is already closed")
+        if wo["status"] == "awaiting approval":  # an uncertain call is decided by an engineer, never closed around them
+            raise HTTPException(409, f"{wo_id} needs an engineer's decision first (POST /work-orders/{wo_id}/approve)")
+        save_closure(wo, closure)
     if wo_id in _live_orders and closure.outcome == "repaired":
         engine = _live[(_live_orders[wo_id]["fleet"], wo["unit"])]
         engine.update(life=engine["life"] + 1, stream=None, state=None, shadow=None)

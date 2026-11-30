@@ -124,15 +124,15 @@ retrained on FD001 + new FD003 engines, through the running API, in a scratch re
 | Step | Result |
 |---|---|
 | Drift on the served model's own features | PSI > 0.2 on 44%; error on the new engines ×1.49 its out-of-fold error |
-| Challenger bundle | LightGBM fold models refit in 8 s, 90% band recalibrated; the CNN-GRU is not retrained; preprocessing, health monitor and fault fingerprint kept |
-| Shadow | 5,342 live readings of 25 new engines beside the champion; where their levels differed (395 readings) the challenger was closer to the truth 94% of the time |
-| Gate | FD003 held-out RMSE 17.0 → 8.4 (15.2–17.0 → 8.4–9.0 over the splits); FD001 guard on the same 20 unseen engines 9.9 → 9.3, "no worse" (paired bootstrap 95% CI -1.12 to 0.02) |
-| Label-free check, before promotion | on the registered artifact, against the old model on known-good engines: same side of the CRITICAL threshold on all but 1.7% of near-failure cycles from the estimate (limit 5%) and 4.9% from the band (limit 8%). A retrain differing only in its seed: 0.7% / 2.8% |
+| Challenger bundle | LightGBM fold models refit in 7 s, 90% band recalibrated; the CNN-GRU is not retrained; preprocessing, health monitor and fault fingerprint kept |
+| Shadow | 5,342 live readings of 25 new engines beside the champion; where their levels differed (395 readings, 23 engines) the challenger was closer to the truth 94% of the time (engine-level bootstrap 95% CI 85%–98%) |
+| Gate | FD003 held-out RMSE 17.0 → 8.4 (15.2–17.0 → 8.4–9.0 over the splits), band coverage 76% → 92%; FD001 guard on the same 20 unseen engines 9.9 → 9.3, "no worse" (paired bootstrap 95% CI -1.12 to 0.02) |
+| Release check, before promotion | on the registered artifact: the same side of the CRITICAL threshold as the old model on all but 1.7% of near-failure cycles of known-good engines (limit 5%; 1.7%–2.9% over the splits; a seed-only retrain 0.7%), and the band holds the truth on 88% of cycles of engines with recorded failures it never trained on (minimum 85%; 86.7%–87.8% over the splits) |
 | Open orders | carried across the switch: never weakened, deadline never later, a `MODEL v1 -> v2` event in their history |
-| Canary (simulated: the next failures' labels are scored at once) | 8.6 vs 15.6; the band holds the truth on 90% of cycles (minimum 80%) → kept |
-| Release drills | blocked before promotion: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10); the 90% band half as wide (miscalibrated). Passes both checks: one sensor's offset wrong (+1 standard deviation) (it moves 1.4% of calls and leaves the error unchanged). A defect forced past the checks was rolled back 1.5 s after promotion |
-| How many new failures it needs | retrained with 10 / 20 / 30 / all failed FD003 engines: 10 → 14/14 (RMSE 12.7), 20 → 14/14 (RMSE 11.9), 30 → 14/14 (RMSE 11.3), 50 → 14/14 (RMSE 10.1) near-failure test engines called CRITICAL |
-| Before the retrain | the old model calls 4 of 14 near-failure FD003 test engines CRITICAL; 11 are HIGH or CRITICAL and 14 of 14 are flagged by an order, the health monitor or the review queue |
+| Canary (simulated: the next failures' labels are scored at once) | 8.6 vs 15.6; band coverage 90% (minimum: the target or the old model's, less 5 points) → kept |
+| Release drills | blocked before promotion in every split: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10); the 90% band at 0.9x its width; the 90% band at 0.75x its width; the 90% band at half its width. The band at 0.9× is the edge: coverage 84.0% against 85%. Passes: one sensor's offset wrong (+1 standard deviation) (it moves 1.4% of calls and leaves the error unchanged, 8.6). A defect forced past the checks was rolled back 7 s after promotion |
+| Fewer new failures | 10 engines: RMSE 12.0–12.7, 14/14 CRITICAL, 3/3 passed every check; 20 engines: RMSE 10.8–11.9, 14/14 CRITICAL, 3/3 passed every check; 30 engines: RMSE 11.2–11.5, 14/14 CRITICAL, 3/3 passed every check; 50 engines: RMSE 10.1, 14/14 CRITICAL, 1/1 passed every check. The CRITICAL count is saturated; the RMSE shows what more failures buy |
+| Before the retrain | the old model calls 4 of 14 near-failure FD003 test engines CRITICAL and 11 HIGH or CRITICAL, against 0 of 59 engines far from failure |
 | After every decision | FD003 test RMSE 21.6 → 10.1; the agent calls 4 → 14 of 14 near-failure FD003 test engines CRITICAL (3 splits), plus 4–5 early calls, all within 40 cycles of failure; FD001 test 10.99 → 11.11 (LightGBM only) |
 
 **Cost threshold chosen out of sample** (`fold_check.py --nested-only`, fully nested): inside each fleet, for each
@@ -140,6 +140,8 @@ fold of engines the CRITICAL threshold is chosen by models and bands refit witho
 the saving against the best fixed schedule (chosen with hindsight) is 28–36% for failure costs of 5–100
 planned visits, with 1–4 failures in 709 engines (4 when a failure costs only 5 visits; core CRITICAL rule,
 LightGBM out of fold; the preprocessing and the tuned LightGBM settings are shared across folds).
+The bare CRITICAL rule fixed at 20 cycles, under the same protocol, saves 24–33%. So the saving is 24–36% depending on the
+protocol, against the strongest fixed baseline there is.
 
 Other release safeguards:
 - **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
