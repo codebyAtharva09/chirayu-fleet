@@ -47,6 +47,9 @@ class WorkOrder:
     # set when the call behind the order was too uncertain (E2) or contradicted (E1): the order is a
     # recommendation that an engineer must approve (acknowledge) before it is executed
     approval_required: str = ""
+    # cycles past the deadline while the order is still open: the deadline never moves later, so an order nobody
+    # has acted on shows how late it is instead of a fresh deadline
+    overdue_by: int = 0
 
 
 class TriageAgent:
@@ -163,6 +166,7 @@ class TriageAgent:
             wo.history.append((int(cycle), "ESCALATED", severity))
         wo.required_by_cycle = min(wo.required_by_cycle, deadline)  # a deadline is never pushed back
         wo.due_in_cycles = max(0, wo.required_by_cycle - int(cycle))
+        wo.overdue_by = max(0, int(cycle) - wo.required_by_cycle)
         if estimate is not None:
             wo.rul_estimate, wo.rul_interval_90 = estimate, band
         wo.health_score = round(float(health), 2)

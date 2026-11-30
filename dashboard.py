@@ -152,7 +152,9 @@ with console_tab:
                 "work order": wo["wo_id"], "severity": wo["severity"],
                 "status": wo["status"],
                 "engine": wo["unit"],
-                "opened at cycle": wo["opened_cycle"], "required by cycle": wo.get("required_by_cycle"),
+                "opened at cycle": wo["opened_cycle"],
+                "required by cycle": (f"{wo.get('required_by_cycle')} (overdue {wo['overdue_by']})" if wo.get("overdue_by")
+                                      else wo.get("required_by_cycle")),
                 "RUL": wo["rul_estimate"],
                 "90% band": f"{wo['rul_interval_90'][0]:.0f}–{wo['rul_interval_90'][1]:.0f}",
                 "why": ", ".join(f"{s} {v:+.0f}" for s, v in wo.get("rul_drivers") or []),

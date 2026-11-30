@@ -76,6 +76,7 @@ def main():
     art = Path(args.artifacts)
     R = json.loads((art / "results.json").read_text())
     A = json.loads((art / "analysis.json").read_text()) if (art / "analysis.json").exists() else None
+    FC = json.loads((art / "fold_check.json").read_text()) if (art / "fold_check.json").exists() else None
     S = R["subsets"]
     SUBSETS = list(S)
     cmapss = set(SUBSETS) <= set(CMAPSS)
@@ -148,7 +149,10 @@ def main():
         f"{sum(round(S[s]['agent_replay']['lower_bound']['failures_prevented'] * S[s]['agent_replay']['lower_bound']['engines']) for s in SUBSETS)}"
         f" of {sum(S[s]['agent_replay']['lower_bound']['engines'] for s in SUBSETS)} engines reached CRITICAL at least 5 cycles before failure"
         + late_text(S, SUBSETS) + safety_text(R) + ".",
-        f"- **Maintenance cost** at the agent's CRITICAL threshold of {threshold} cycles: "
+        (f"- **Maintenance cost against the best fixed-interval schedule** (per fleet, chosen with hindsight): "
+         + ", ".join(f"{v['saving_vs_best_fixed']:.0%} lower ({k}×)" for k, v in FC["cost_vs_best_fixed_interval"].items())
+         + ". A modelled scenario under an assumed failure cost, not a measured saving." if FC else ""),
+        f"- **Maintenance cost against a cross-validated fixed interval** at the agent's CRITICAL threshold of {threshold} cycles: "
         + ", ".join(f"{1 - row['lower_bound']['curve'][str(threshold)] / row['fixed_interval']:.0%} ({k}×)"
                     for k, row in pc["by_ratio"].items() if int(k) >= 10)
         + " below fixed-interval servicing, where k× means an in-service failure costs k planned visits. Planning "

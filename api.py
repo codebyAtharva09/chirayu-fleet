@@ -101,13 +101,20 @@ def notify(event, order):
         threading.Thread(target=push, args=(url, payload), daemon=True).start()
 
 
-def push(url, payload):
+def push(url, payload, attempts=3):
+    """POST one event, retrying with back-off (0.5 s, 1 s); after the last failure the event is recorded so it can
+    be re-sent, and serving is never blocked (this runs in a background thread)."""
     request = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
-    try:
-        urllib.request.urlopen(request, timeout=3).close()
-    except (OSError, ValueError) as err:  # unreachable or refused: keep serving, but leave a trace
-        _events.append({"event": "webhook.failed", "at": datetime.now().isoformat(timespec="seconds"),
-                        "work_order": payload["work_order"]["wo_id"], "error": str(err)})
+    for attempt in range(attempts):
+        try:
+            urllib.request.urlopen(request, timeout=3).close()
+            return
+        except (OSError, ValueError) as err:
+            if attempt == attempts - 1:  # unreachable or refused: keep serving, but leave a trace
+                _events.append({"event": "webhook.failed", "at": datetime.now().isoformat(timespec="seconds"),
+                                "work_order": payload["work_order"]["wo_id"], "error": str(err), "attempts": attempts})
+            else:
+                time.sleep(0.5 * 2 ** attempt)
 
 
 def champion_version(subset, alias="champion"):
@@ -275,8 +282,9 @@ def with_status(wo):
     status = "closed" if wo["wo_id"] in closed else "acknowledged" if wo["wo_id"] in acked else "open"
     if status == "open" and wo.get("approval_required") and wo["wo_id"] not in approved:
         status = "awaiting approval"
-    return {**wo, "status": status, "acknowledgement": acked.get(wo["wo_id"]), "closure": closed.get(wo["wo_id"]),
-            "approval": approved.get(wo["wo_id"])}
+    overdue = status != "closed" and bool(wo.get("overdue_by"))
+    return {**wo, "status": status, "overdue": overdue, "acknowledgement": acked.get(wo["wo_id"]),
+            "closure": closed.get(wo["wo_id"]), "approval": approved.get(wo["wo_id"])}
 
 
 def snapshot_orders(subset):
@@ -379,7 +387,9 @@ def get_work_order(wo_id: str):
 def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
     """A technician takes the order: it stays open for the agent (it can still escalate) but is now owned."""
     wo = find(wo_id)
-    if wo["status"] not in ("open", "awaiting approval"):
+    if wo["status"] == "awaiting approval":
+        raise HTTPException(409, f"{wo_id} needs an engineer's approval first (POST /work-orders/{wo_id}/approve)")
+    if wo["status"] != "open":
         raise HTTPException(409, f"{wo_id} is {wo['status']}")
     path, store = CLOSURES.with_name("acknowledgements.json"), acknowledgements()
     store[wo_id] = {**ack.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
@@ -447,10 +457,24 @@ def assess(subset: str, engine: Engine):
     return fleet.assess(frame(engine.readings), unit=engine.unit)
 
 
+_engine_locks, _engine_locks_guard = {}, threading.Lock()
+
+
+def engine_lock(subset, unit):
+    with _engine_locks_guard:
+        return _engine_locks.setdefault((subset, unit), threading.Lock())
+
+
 @app.post("/fleets/{subset}/engines/{unit}/readings")
 def stream_reading(subset: str, unit: int, reading: Reading):
     """The telematics path: one new cycle for one engine. The agent triages the new cycle in the context of
-    the engine's whole current life and opens or escalates its work order automatically."""
+    the engine's whole current life and opens or escalates its work order automatically. Readings of one engine
+    are processed one at a time, so two requests can never interleave on the same history."""
+    with engine_lock(subset, unit):
+        return _stream_reading(subset, unit, reading)
+
+
+def _stream_reading(subset, unit, reading):
     fleet, version = fleet_model(subset)
     engine = _live.setdefault((subset, unit), {"life": 1, "stream": None, "state": None})
     stream = engine["stream"]
@@ -520,10 +544,17 @@ def shadow_report(subset: str):
 @app.get("/live/reviews")
 def review_queue():
     """The human review queue: every exception the agent refused to decide alone, newest first, with its
-    reason code (E0 untrusted data, E1 conflicting signals, E2 band too wide, E3 model unavailable)."""
+    reason code (E0 untrusted data, E1 conflicting signals, E2 band too wide, E3 model unavailable), plus every
+    open work order past its deadline (OD)."""
     queue = [{"fleet": fleet, "unit": unit, "life": e["life"], "cycle": cycle, "code": reason[:2], "reason": reason,
               "suspect_sensors": e["stream"].suspects.get(cycle, []) if reason.startswith("E0") else []}
              for (fleet, unit), e in _live.items() if e["stream"] for u, cycle, reason in e["stream"].agent.reviews]
+    for wo in (with_status(w) for w in _live_orders.values()):  # past its deadline and still open: a person must look now
+        if wo["overdue"]:
+            now = wo["required_by_cycle"] + wo["overdue_by"]
+            queue.append({"fleet": wo["fleet"], "unit": wo["unit"], "life": None, "cycle": now, "code": "OD",
+                          "reason": f"OVERDUE {wo['wo_id']} {wo['severity']}: required by cycle {wo['required_by_cycle']}, "
+                                    f"{wo['overdue_by']} cycles late", "suspect_sensors": []})
     return sorted(queue, key=lambda r: r["cycle"], reverse=True)
 
 

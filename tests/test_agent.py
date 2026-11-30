@@ -104,3 +104,11 @@ def test_an_uncertain_call_raises_an_order_that_waits_for_approval():
     orders = {wo["unit"]: wo for wo in agent.export()}
     assert orders[2]["severity"] == "CRITICAL" and orders[2]["approval_required"].startswith("E2")
     assert orders[3]["approval_required"] == ""
+
+
+def test_an_order_past_its_deadline_says_it_is_overdue():
+    agent = TriageAgent()
+    step(agent, 100, unit=1, rul_hat=40, rul_lo=30, rul_hi=50)   # HIGH: required by cycle 100 + (30 - 20) = 110
+    step(agent, 113, unit=1, rul_hat=14, rul_lo=8, rul_hi=20)    # CRITICAL three cycles after that deadline
+    wo = agent.export()[0]
+    assert wo["required_by_cycle"] == 110 and wo["due_in_cycles"] == 0 and wo["overdue_by"] == 3

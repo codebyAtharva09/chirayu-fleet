@@ -406,6 +406,8 @@ def test_an_order_awaiting_approval_is_approved_or_rejected_by_an_engineer(clien
     monkeypatch.setitem(api._live_orders, order["wo_id"], order)
     monkeypatch.setitem(api._live_orders, plain["wo_id"], plain)
     assert client.get("/work-orders/WO-FD001-777-L1").json()["status"] == "awaiting approval"
+    # approval is enforced in the backend: nobody can take the order before an engineer decides
+    assert client.post("/work-orders/WO-FD001-777-L1/acknowledge", json={"technician": "T"}).status_code == 409
     assert client.post("/work-orders/WO-FD001-778-L1/approve", json={"engineer": "A"}).status_code == 409
     ok = client.post("/work-orders/WO-FD001-777-L1/approve", json={"engineer": "A", "note": "band wide, sensors agree"}).json()
     assert ok["status"] == "open" and ok["approval"]["engineer"] == "A"
@@ -414,3 +416,24 @@ def test_an_order_awaiting_approval_is_approved_or_rejected_by_an_engineer(clien
     monkeypatch.setitem(api._live_orders, other["wo_id"], other)
     rejected = client.post("/work-orders/WO-FD001-779-L1/approve", json={"engineer": "A", "decision": "reject"}).json()
     assert rejected["status"] == "closed" and rejected["closure"]["outcome"] == "no_fault_found"
+
+
+def test_an_overdue_order_is_flagged_and_a_webhook_is_retried(client, monkeypatch):
+    import api
+    late = {"wo_id": "WO-FD001-018-L1", "unit": 18, "fleet": "FD001", "severity": "CRITICAL", "required_by_cycle": 130,
+            "overdue_by": 3, "approval_required": ""}
+    monkeypatch.setitem(api._live_orders, late["wo_id"], late)
+    body = client.get("/work-orders/WO-FD001-018-L1").json()
+    assert body["overdue"] is True and body["overdue_by"] == 3
+    assert any(r["code"] == "OD" and "WO-FD001-018-L1" in r["reason"] for r in client.get("/live/reviews").json())
+    calls = []
+
+    def flaky(request, timeout):
+        calls.append(1)
+        if len(calls) < 3:
+            raise OSError("receiver down")
+        return type("R", (), {"close": lambda self: None})()
+    monkeypatch.setattr(api.urllib.request, "urlopen", flaky)
+    monkeypatch.setattr(api.time, "sleep", lambda s: None)
+    api.push("http://127.0.0.1:9/hook", {"work_order": late})
+    assert len(calls) == 3 and not any(e["event"] == "webhook.failed" for e in api._events)
