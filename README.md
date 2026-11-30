@@ -110,7 +110,7 @@ Scenario: a model trained on FD001 meets FD003 engines that have a second fault 
 | Drift | PSI on 44% of features, Wasserstein on 63%, error ×1.39 | the retrain trigger fires |
 | Retrain | challenger trained on old and new fleet, engines held out | — |
 | Gate | must beat the champion on unseen engines of both fleets | new fleet RMSE 16.7 → 8.7, old fleet 10.5 → 9.3 |
-| Promote | MLflow alias `champion` moves; the old model is kept as `previous` | trigger to new champion in 2.8 s (laptop) |
+| Promote | MLflow alias `champion` moves; the old model is kept as `previous` | trigger to new champion in 2.3–2.8 s (laptop, varies by run) |
 | Canary | checked on the next batch of failures | 8.5 vs 15.5: kept |
 | Release drill | a deliberately broken model is force-promoted | the canary check on the next failures fails and it is rolled back automatically (0.1–0.4 s once those labels arrive, depending on the run) |
 
