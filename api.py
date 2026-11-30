@@ -88,6 +88,7 @@ _shadow = {}      # fleet -> (FleetModel, registry version) of the challenger sc
 _live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state": last assessment}
 _live_orders = {}  # wo_id -> work order raised from the stream
 _events = deque(maxlen=500)  # recent work-order events, newest last
+_store_lock = threading.Lock()  # read-modify-write of the closure / acknowledgement / approval files
 _db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
 
 
@@ -230,6 +231,31 @@ def live_order(subset, unit, life, state, version):
             "rul_drivers": state["rul_drivers"]}
 
 
+def carry_forward(before, order, cycle):
+    """An open order continues across a model switch (promotion, rollback, restart on another champion), where the
+    engine's history is re-scored by the newly served model. The re-scored call updates the estimate, but it never
+    lowers the severity (only a person does that, by closing the order), a CRITICAL deadline never moves later, and
+    the order keeps its opening cycle and the version that opened it. The switch is written into its history."""
+    if before is None:
+        return {**order, "opened_by_version": order["registry_version"]}
+    out = {**order, "opened_cycle": before["opened_cycle"],
+           "opened_by_version": before.get("opened_by_version", before.get("registry_version"))}
+    history = [tuple(h) for h in before.get("history", [])]
+    if before.get("registry_version") != order["registry_version"]:
+        history.append((int(cycle), "MODEL", f"v{before.get('registry_version')} -> v{order['registry_version']}"))
+    history += [tuple(h) for h in order.get("history", []) if tuple(h) not in history and h[0] >= cycle]
+    out["history"] = history
+    if LEVELS.index(order["severity"]) < LEVELS.index(before["severity"]):
+        for key in ("severity", "priority", "action", "rule", "problem", "required_by_cycle", "due_in_cycles",
+                    "approval_required"):
+            out[key] = before.get(key)
+    elif order["severity"] == before["severity"] == "CRITICAL":
+        out["required_by_cycle"] = min(before["required_by_cycle"], order["required_by_cycle"])
+    if out["severity"] == "CRITICAL" and out.get("required_by_cycle") is not None:
+        out["overdue_by"] = max(0, int(cycle) - int(out["required_by_cycle"]))
+    return out
+
+
 def life_over(subset, unit, life, closed):
     """A life ends when a technician closes one of its orders as repaired."""
     base = f"WO-{subset}-{unit:03d}-L{life}"
@@ -270,18 +296,31 @@ def restore():
 def save_closure(wo, closure):
     """Close-out records carry the outcome and the severity at closure: the feedback a recalibration needs
     (confirmed failures and false alarms) and what a muted order is compared against."""
-    store = closures()
-    store[wo["wo_id"]] = {**closure.model_dump(), "severity": wo["severity"],
-                          "closed_at": datetime.now().isoformat(timespec="seconds")}
-    CLOSURES.parent.mkdir(parents=True, exist_ok=True)
-    CLOSURES.write_text(json.dumps(store, indent=2))
+    with _store_lock:
+        store = closures()
+        store[wo["wo_id"]] = {**closure.model_dump(), "severity": wo["severity"],
+                              "closed_at": datetime.now().isoformat(timespec="seconds")}
+        write_store(CLOSURES, store)
+
+
+def write_store(path, store):
+    """Write to a temporary file, then replace: a reader never sees a half-written file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(store, indent=2))
+    os.replace(tmp, path)
 
 
 def with_status(wo):
     closed, acked, approved = closures(), acknowledgements(), approvals()
-    status = "closed" if wo["wo_id"] in closed else "acknowledged" if wo["wo_id"] in acked else "open"
-    if status == "open" and wo.get("approval_required") and wo["wo_id"] not in approved:
+    # an approval hold comes before ownership: an acknowledged order that escalates on an uncertain call
+    # still waits for an engineer
+    if wo["wo_id"] in closed:
+        status = "closed"
+    elif wo.get("approval_required") and wo["wo_id"] not in approved:
         status = "awaiting approval"
+    else:
+        status = "acknowledged" if wo["wo_id"] in acked else "open"
     overdue = status != "closed" and bool(wo.get("overdue_by"))
     return {**wo, "status": status, "overdue": overdue, "acknowledgement": acked.get(wo["wo_id"]),
             "closure": closed.get(wo["wo_id"]), "approval": approved.get(wo["wo_id"])}
@@ -391,10 +430,12 @@ def acknowledge_work_order(wo_id: str, ack: Acknowledgement):
         raise HTTPException(409, f"{wo_id} needs an engineer's approval first (POST /work-orders/{wo_id}/approve)")
     if wo["status"] != "open":
         raise HTTPException(409, f"{wo_id} is {wo['status']}")
-    path, store = CLOSURES.with_name("acknowledgements.json"), acknowledgements()
-    store[wo_id] = {**ack.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(store, indent=2))
+    with _store_lock:
+        store = acknowledgements()
+        if wo_id in store:
+            raise HTTPException(409, f"{wo_id} is acknowledged")
+        store[wo_id] = {**ack.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
+        write_store(CLOSURES.with_name("acknowledgements.json"), store)
     taken = find(wo_id)
     notify("work_order.acknowledged", taken)
     return taken
@@ -419,12 +460,12 @@ def approve_work_order(wo_id: str, approval: Approval):
     wo = find(wo_id)
     if not wo.get("approval_required"):
         raise HTTPException(409, f"{wo_id} does not need approval")
-    if wo["status"] == "closed" or wo_id in approvals():
-        raise HTTPException(409, f"{wo_id} is already decided")
-    path, store = CLOSURES.with_name("approvals.json"), approvals()
-    store[wo_id] = {**approval.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(store, indent=2))
+    with _store_lock:
+        store = approvals()
+        if wo["status"] == "closed" or wo_id in store:
+            raise HTTPException(409, f"{wo_id} is already decided")
+        store[wo_id] = {**approval.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
+        write_store(CLOSURES.with_name("approvals.json"), store)
     if approval.decision == "reject":
         return close_work_order(wo_id, Closure(technician=approval.engineer, outcome="no_fault_found",
                                                finding=approval.note or "rejected at approval", action_taken="none"))
@@ -499,16 +540,22 @@ def _stream_reading(subset, unit, reading):
                         (subset, unit, engine["life"], reading.cycle, version, c_version, state["rul_estimate"],
                          guess["rul_estimate"], state["level"], guess["level"]))
     order = live_order(subset, unit, engine["life"], state, version)
+    if not order:  # the current call raises nothing, but an order of this life may still be open: it stays open
+        base = f"WO-{subset}-{unit:03d}-L{engine['life']}"
+        prior = _live_orders.get(base + "-R") or _live_orders.get(base)
+        if prior and prior["wo_id"] not in closures():
+            order = {**prior, "registry_version": version, "history": [], "rul_estimate": state["rul_estimate"]}
     if order and order["wo_id"] in closures():  # closed as no fault found: muted, kept as it was closed
         state["work_order"] = with_status(_live_orders.get(order["wo_id"], order))
     elif order:
         before = _live_orders.get(order["wo_id"])
+        order = carry_forward(before, order, reading.cycle)
         _live_orders[order["wo_id"]] = order
         save_order(order)
         state["work_order"] = with_status(order)
         if before is None:
             notify("work_order.opened", state["work_order"])
-        elif before["severity"] != order["severity"]:
+        elif LEVELS.index(order["severity"]) > LEVELS.index(before["severity"]):
             notify("work_order.escalated", state["work_order"])
     engine["state"] = state
     return {"unit": unit, "life": engine["life"], **state}

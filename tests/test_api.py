@@ -437,3 +437,59 @@ def test_an_overdue_order_is_flagged_and_a_webhook_is_retried(client, monkeypatc
     monkeypatch.setattr(api.time, "sleep", lambda s: None)
     api.push("http://127.0.0.1:9/hook", {"work_order": late})
     assert len(calls) == 3 and not any(e["event"] == "webhook.failed" for e in api._events)
+
+
+def test_model_switch_never_lowers_an_open_order():
+    """Re-scoring after a promotion or rollback updates the estimate, but never lowers the severity, never moves a
+    CRITICAL deadline later, and keeps the opening cycle and the version that opened the order."""
+    from api import carry_forward
+    before = {"wo_id": "WO-FD001-001-L1", "severity": "CRITICAL", "priority": "P1", "action": "replace", "rule": "R1",
+              "problem": "p", "required_by_cycle": 150, "due_in_cycles": 10, "approval_required": "", "opened_cycle": 120,
+              "registry_version": "1", "opened_by_version": "1", "history": [(120, "OPENED", "HIGH"), (135, "ESCALATED", "CRITICAL")]}
+    lower = {**before, "severity": "HIGH", "priority": "P2", "required_by_cycle": 170, "opened_cycle": 131,
+             "registry_version": "2", "history": [(131, "OPENED", "HIGH")]}
+    out = carry_forward(before, lower, 160)
+    assert out["severity"] == "CRITICAL" and out["required_by_cycle"] == 150 and out["opened_cycle"] == 120
+    assert out["opened_by_version"] == "1" and out["registry_version"] == "2" and out["overdue_by"] == 10
+    assert (160, "MODEL", "v1 -> v2") in out["history"] and (131, "OPENED", "HIGH") not in out["history"]
+    earlier = carry_forward(before, {**lower, "severity": "CRITICAL", "required_by_cycle": 140}, 141)
+    later = carry_forward(before, {**lower, "severity": "CRITICAL", "required_by_cycle": 190}, 141)
+    assert earlier["required_by_cycle"] == 140 and later["required_by_cycle"] == 150
+
+
+def test_switch_to_a_different_model_keeps_the_open_order(tmp_path, monkeypatch):
+    """Through the API, with two genuinely different registered models: the order an engine has when the champion
+    changes is carried over, never weakened, and the switch is in its history."""
+    import mlflow
+    from fastapi.testclient import TestClient
+    import api
+    from pm import registry
+    from pm.agent import LEVELS
+    monkeypatch.setattr(registry, "STORE", tmp_path / "mlops")
+    monkeypatch.setattr(api, "CLOSURES", tmp_path / "closures.json")
+    for cache in ("_served", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db"):
+        monkeypatch.setattr(api, cache, {})
+    monkeypatch.setattr(api, "_events", deque(maxlen=500))
+    monkeypatch.setattr(api, "ALIAS_TTL", 0.0)
+    client = registry.setup("teliport-pm")
+    with mlflow.start_run():
+        v1 = registry.register_bundle(ROOT / "serving" / "FD001.pkl", "fleet-FD001", {})
+        v2 = registry.register_bundle(ROOT / "serving" / "FD003.pkl", "fleet-FD001", {})  # another fleet's model
+        registry.promote(client, "fleet-FD001", v1)
+    http = TestClient(api.app)
+    engine, crit = critical_engine()
+    history, unit = rows(engine), int(crit["unit"])
+    order = None
+    for i, reading in enumerate(history):
+        order = http.post(f"/fleets/FD001/engines/{unit}/readings", json=reading).json()["work_order"]
+        if order:
+            break
+    assert order and i < len(history) - 1
+    registry.promote(client, "fleet-FD001", v2)
+    after = http.post(f"/fleets/FD001/engines/{unit}/readings", json=history[i + 1]).json()["work_order"]
+    assert after["wo_id"] == order["wo_id"] and after["opened_cycle"] == order["opened_cycle"]
+    assert LEVELS.index(after["severity"]) >= LEVELS.index(order["severity"])
+    assert after["opened_by_version"] == v1 and after["registry_version"] == v2
+    assert any(h[1] == "MODEL" for h in after["history"])
+    if order["severity"] == "CRITICAL":
+        assert after["required_by_cycle"] <= order["required_by_cycle"]

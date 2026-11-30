@@ -16,7 +16,7 @@
 **Team Regnum Carya · Universal Ai University** — Tata Elxsi TELIPORT Season 4, Case Study 1 (predictive
 maintenance on NASA C-MAPSS).
 
-Chirayu turns raw sensor readings into maintenance work orders that open, escalate and close by themselves:
+Chirayu turns raw sensor readings into maintenance work orders that open and escalate by themselves (a technician closes them):
 
 - A health monitor watches every engine.
 - A model predicts its remaining useful life (RUL) with a calibrated 90% band.
@@ -168,7 +168,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 62 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 64 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; `docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip`, then `docker run -p 8000:8000 chirayu-fleet` for the API |
 
 ## What runs
@@ -204,7 +204,7 @@ python demo.py --dashboard                                # the whole loop live,
     - the API serves the `champion` alias;
     - the edge pack runs the same LightGBM path with NumPy only and matches it exactly on every test cycle;
     - measured on devices with Python + NumPy in Termux, one pinned core, median time per decision: Samsung Galaxy
-      A50s (2019) A73 49–132 ms and A53 118–398 ms across FD001–FD004; Lenovo Idea Tab A76 40 ms (FD001); laptop 9 ms.
+      A50s (2019) A73 49–127 ms and A53 123–364 ms across FD001–FD004 (worst p95 611 ms); Lenovo Idea Tab A76 40 ms (FD001); laptop 9 ms.
 11. **New machine types** (`onboard.py`): a JSON mapping names a fleet's settings and sensors, and the unchanged
     pipeline trains, evaluates, registers and serves it.
     - Shown on a simulated compressor fleet: RMSE 14.2, band coverage 0.89, and the suspected fault matched the
