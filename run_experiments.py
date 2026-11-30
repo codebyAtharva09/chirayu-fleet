@@ -485,6 +485,9 @@ def run_subset(data_dir, subset, device, reference, quick):
                                                                            "code_version": registry.code_version()})
             registry.promote(MlflowClient(), f"fleet-{subset}", version)
         out["deployed"] = {"model": f"fleet-{subset}", "version": version}
+        for wo in orders:  # every order names the registered version that served it, as the live API does
+            wo["model_version"] = f"fleet-{subset} v{version}"
+        (ARTIFACTS / f"work_orders_{subset}.json").write_text(json.dumps(orders, indent=2))
 
     example = None
     if subset == "FD001":
