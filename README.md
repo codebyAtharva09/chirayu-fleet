@@ -103,7 +103,9 @@ Rules for every work order:
 
 ### The MLOps loop
 
-Scenario: a model trained on FD001 meets FD003 engines that have a second fault mode.
+**The live demo's version** (`demo.py`, what the video shows) runs the loop on a lighter stand-in model (`rul-fleet`,
+LightGBM only) so it finishes in seconds; the served-model version and its numbers follow below. Scenario: a model
+trained on FD001 meets FD003 engines that have a second fault mode.
 
 | Step | What happens | Result |
 |---|---|---|
@@ -122,26 +124,30 @@ retrained on FD001 + new FD003 engines, through the running API, in a scratch re
 | Step | Result |
 |---|---|
 | Drift on the served model's own features | PSI > 0.2 on 44%; error on the new engines ×1.49 its out-of-fold error |
-| Challenger bundle | LightGBM fold models refit in 8 s, 90% band recalibrated; preprocessing, health monitor and fault fingerprint kept |
-| Shadow | 381 live readings beside the champion; where their levels differed (44 readings), the challenger was closer to the truth 100% of the time |
-| Gate | FD003 held-out RMSE 17.0 → 8.4; FD001 guard on the same 20 unseen engines 9.9 → 9.3 (paired bootstrap 95% CI of the difference -1.12 to 0.02) |
-| Label-free check, before promotion | on the registered artifact: the same side of the CRITICAL threshold on all but 1.7% of near-failure cycles (limit 5%; 1.7%–2.9% over 3 splits) → promoted; the API serves it at once |
+| Challenger bundle | LightGBM fold models refit in 8 s, 90% band recalibrated; the CNN-GRU is not retrained; preprocessing, health monitor and fault fingerprint kept |
+| Shadow | 5,342 live readings of 25 new engines beside the champion; where their levels differed (395 readings) the challenger was closer to the truth 94% of the time |
+| Gate | FD003 held-out RMSE 17.0 → 8.4 (15.2–17.0 → 8.4–9.0 over the splits); FD001 guard on the same 20 unseen engines 9.9 → 9.3, "no worse" (paired bootstrap 95% CI -1.12 to 0.02) |
+| Label-free check, before promotion | on the registered artifact, against the old model on known-good engines: same side of the CRITICAL threshold on all but 1.7% of near-failure cycles from the estimate (limit 5%) and 4.9% from the band (limit 8%). A retrain differing only in its seed: 0.7% / 2.8% |
 | Open orders | carried across the switch: never weakened, deadline never later, a `MODEL v1 -> v2` event in their history |
-| Canary (simulated: the next failures' labels are scored at once) | 8.6 vs 15.6 → kept |
-| Release drills | blocked before promotion: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10). Not blocked: one sensor's offset wrong (+1 standard deviation) (it moves ~1.4% of calls; the canary has to catch it). A defect forced past the checks was rolled back 1.6 s after promotion |
-| After every decision | FD003 test RMSE 21.6 → 10.1; the agent calls 4 → 14–14 of 14 near-failure FD003 test engines CRITICAL (3 splits), plus 4–5 early calls, all within 40 cycles of failure; FD001 test 10.99 → 11.11 (LightGBM only, no CNN-GRU) |
+| Canary (simulated: the next failures' labels are scored at once) | 8.6 vs 15.6; the band holds the truth on 90% of cycles (minimum 80%) → kept |
+| Release drills | blocked before promotion: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10); the 90% band half as wide (miscalibrated). Passes both checks: one sensor's offset wrong (+1 standard deviation) (it moves 1.4% of calls and leaves the error unchanged). A defect forced past the checks was rolled back 1.5 s after promotion |
+| How many new failures it needs | retrained with 10 / 20 / 30 / all failed FD003 engines: 10 → 14/14 (RMSE 12.7), 20 → 14/14 (RMSE 11.9), 30 → 14/14 (RMSE 11.3), 50 → 14/14 (RMSE 10.1) near-failure test engines called CRITICAL |
+| Before the retrain | the old model calls 4 of 14 near-failure FD003 test engines CRITICAL; 11 are HIGH or CRITICAL and 14 of 14 are flagged by an order, the health monitor or the review queue |
+| After every decision | FD003 test RMSE 21.6 → 10.1; the agent calls 4 → 14 of 14 near-failure FD003 test engines CRITICAL (3 splits), plus 4–5 early calls, all within 40 cycles of failure; FD001 test 10.99 → 11.11 (LightGBM only) |
 
 **Cost threshold chosen out of sample** (`fold_check.py --nested-only`, fully nested): inside each fleet, for each
 fold of engines the CRITICAL threshold is chosen by models and bands refit without that fold, then applied to it;
 the saving against the best fixed schedule (chosen with hindsight) is 28–36% for failure costs of 5–100
-planned visits, with 1 failure in 709 engines (core CRITICAL rule, LightGBM out of fold).
+planned visits, with 1–4 failures in 709 engines (4 when a failure costs only 5 visits; core CRITICAL rule,
+LightGBM out of fold; the preprocessing and the tuned LightGBM settings are shared across folds).
 
 Other release safeguards:
 - **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine downloads NASA's
-  data, runs the tests and an FD001 end-to-end run (it reproduces RMSE 11.04). Dependabot reports new package
-  versions weekly.
+  data, runs the 28 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
+  LightGBM test RMSE 11.04. The other 41 tests need the trained models and run locally after `run_all.py` (all 69
+  pass). Dependabot reports new package versions weekly.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
 - **Follows the registry:** the running API picks up a promotion or rollback within 5 seconds.
 

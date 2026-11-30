@@ -174,9 +174,8 @@ def main():
                      f"mode ({pct(c['accuracy'])}); cluster names were matched on training machines only.")
     if d:
         lines += [
-        f"- **Retraining flow** (fleet-expansion scenario on the registered model `{d['model']}`: an FD001-trained "
-        "LightGBM meets FD003 engines; the served `fleet-FD00x` models use the same registry and aliases, and the API's "
-        "switch on promotion or rollback is tested): drift on "
+        f"- **Retraining flow in the live demo** (a lighter stand-in model, `{d['model']}`, so the demo runs in seconds: "
+        "an FD001-trained LightGBM meets FD003 engines; the served-bundle run follows): drift on "
         f"{pct(d['trigger']['drifted_feature_share'])} of features and error ×{d['trigger']['error_ratio']:.2f} "
         f"fired the trigger; the challenger cut held-out FD003 RMSE {d['gate']['FD003_held_out']['champion']:.1f} → "
         f"{d['gate']['FD003_held_out']['challenger']:.1f} and was promoted; the canary check on the next batch of "

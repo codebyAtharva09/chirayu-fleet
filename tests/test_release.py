@@ -37,7 +37,11 @@ def test_served_retraining_outcome_is_consistent():
                                   and g["FD001_guard"]["challenger"] <= g["FD001_guard"]["tolerance"] * g["FD001_guard"]["champion_out_of_fold"])
     assert out["promoted"] == (out["gate_passed"] and out["label_free_check"]["passed"] and out["shadow"]["all_answers_finite"])
     for d in out["release_drills"].values():
-        assert d["blocked_before_promotion"] == (d["critical_call_disagreement"] > d["limit"] or not d["all_finite"])
+        assert d["blocked_before_promotion"] == (d["critical_call_disagreement"] > d["limit"] or not d["all_finite"]
+                                                 or d["band_call_disagreement"] > d["band_limit"])
+    c = out["canary"]
+    assert c["passed"] == (c["new_champion"] <= 1.05 * c["previous"] and c["band_coverage"] >= c["min_coverage"])
+    assert out["seed_only_variation"]["passed"]  # two retrains differing only in their seed must agree
     f = out["forced_drill"]
     assert f["rolled_back"] and f["api_served_after_rollback"] == out["registry"]["challenger"] != f["api_served_bad_release"]
     assert all(o["model_event"] for o in out["orders_carried_across_switch"] if o["before"])
@@ -49,7 +53,8 @@ def test_served_retraining_flow_runs_end_to_end():
     import served_retrain
     from pm.data import default_data_dir
     out = served_retrain.run(default_data_dir(), None, {"reference_guard": 10, "incoming_gate": 8, "incoming_post": 8,
-                                                         "shadow": 1}, seed=3, test_engines=5)
+                                                         "shadow": 1, "carried": 1}, seed=3, test_engines=5,
+                             learning_curve=())
     assert out["drift"]["fired"] and out["gate_passed"] and out["label_free_check"]["passed"] and out["promoted"]
     assert out["api_served_after_promotion"] == out["registry"]["challenger"]
     drills = out["release_drills"]

@@ -16,8 +16,14 @@ from .features import build_features
 # swapped feature columns or a sensor scaled x10 on 10-11%; all columns shifted on 32%. A one-sensor offset of one
 # standard deviation moves only ~1.4% of calls and passes: the canary on the next failures has to catch it.
 # The limit sits at about twice the largest genuine retrain.
+# The guard engines were in the champion's training data but are unseen by a challenger, so part of a genuine
+# retrain's disagreement is that gap: the check errs on the side of blocking.
 NEAR_FAILURE = 60            # cycles: the old release's estimate at or below this
 MAX_CRITICAL_DISAGREEMENT = 0.05
+# The agent acts on the band's lower edge, so the band is checked too: the same CRITICAL call from the lower edge.
+# A retrain recalibrates the band, so genuine retrains differ more here (4.7-5.2% over three splits); a band made
+# too narrow, or a defect in the model, moves far more. The limit sits about 1.5x above the largest genuine one.
+MAX_BAND_DISAGREEMENT = 0.08
 
 def features(bundle, df):
     """The bundle's own preprocessing and features for a multi-engine frame (each step is causal per engine)."""
@@ -93,22 +99,33 @@ def drills(bundle):
                                          for r, (m, s) in st.items()}
         return broken
 
+    def narrow():
+        broken = copy.deepcopy(bundle)
+        broken.conformal.lo_, broken.conformal.hi_ = broken.conformal.lo_ / 2, broken.conformal.hi_ / 2
+        broken.version += "-drill-narrow-band"
+        return broken
+
     return {"all feature columns shifted by one": misaligned(bundle),
             "the two most important feature columns swapped": _columns(bundle, swap, "swap"),
             "one sensor's scale wrong (x10)": stats(scale=10.0),
-            "one sensor's offset wrong (+1 standard deviation)": stats(shift=1.0)}
+            "one sensor's offset wrong (+1 standard deviation)": stats(shift=1.0),
+            "the 90% band half as wide (miscalibrated)": narrow()}
 
 
-def label_free_check(new, old, engines, critical=20, near=NEAR_FAILURE, limit=MAX_CRITICAL_DISAGREEMENT):
+def label_free_check(new, old, engines, critical=20, near=NEAR_FAILURE, limit=MAX_CRITICAL_DISAGREEMENT,
+                     band_limit=MAX_BAND_DISAGREEMENT):
     """Agreement of a new release with the one it replaces on known-good engines, from readings alone (no failure
     labels): every estimate finite, and the same side of the CRITICAL threshold (estimate at or below `critical`) on
-    all but `limit` of the cycles where the old release puts the engine within `near` cycles of failure."""
+    all but `limit` of the cycles where the old release puts the engine within `near` cycles of failure; and the same
+    call from the band's lower edge (what the agent acts on) on all but `band_limit` of them."""
     a, b = served_predictions(new, engines), served_predictions(old, engines)
     finite = bool(np.isfinite(a).all())
     close = b[:, 0] <= near
     disagree = float(np.mean((a[close, 0] <= critical) != (b[close, 0] <= critical))) if finite else 1.0
+    band = float(np.mean((a[close, 1] <= critical) != (b[close, 1] <= critical))) if finite else 1.0
     diff = np.abs(a[close, 0] - b[close, 0]) if finite else np.array([np.inf])
     return {"critical_call_disagreement": round(disagree, 4), "limit": limit, "all_finite": finite,
+            "band_call_disagreement": round(band, 4), "band_limit": band_limit,
             "near_failure_cycles": int(close.sum()), "mean_abs_rul_difference_near_failure": round(float(diff.mean()), 2),
             "p95_abs_rul_difference_near_failure": round(float(np.percentile(diff, 95)), 2),
-            "passed": bool(finite and disagree <= limit)}
+            "passed": bool(finite and disagree <= limit and band <= band_limit)}

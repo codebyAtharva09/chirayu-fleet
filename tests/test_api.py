@@ -422,6 +422,8 @@ def test_an_order_awaiting_approval_is_approved_or_rejected_by_an_engineer(clien
     assert client.get("/work-orders/WO-FD001-777-L1").json()["status"] == "awaiting approval"
     # approval is enforced in the backend: nobody can take the order before an engineer decides
     assert client.post("/work-orders/WO-FD001-777-L1/acknowledge", json={"technician": "T"}).status_code == 409
+    assert client.post("/work-orders/WO-FD001-777-L1/close",
+                       json={"technician": "T", "finding": "f", "outcome": "repaired"}).status_code == 409
     assert client.post("/work-orders/WO-FD001-778-L1/approve", json={"engineer": "A"}).status_code == 409
     ok = client.post("/work-orders/WO-FD001-777-L1/approve", json={"engineer": "A", "note": "band wide, sensors agree"}).json()
     assert ok["status"] == "open" and ok["approval"]["engineer"] == "A"

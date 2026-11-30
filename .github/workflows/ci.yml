@@ -33,6 +33,9 @@ jobs:
         run: python -m pytest -q -rs
       - name: End-to-end smoke run on FD001
         run: python run_experiments.py --data ../data/CMAPSS --quick --device cpu
+      - name: The FD001 result is reproduced (LightGBM path, RMSE 11.04)
+        run: |
+          python -c "import json; r = json.load(open('artifacts/quick/results_quick.json'))['subsets']['FD001']['test']['lgb']['rmse']; print('FD001 LightGBM test RMSE', round(r, 3)); assert abs(r - 11.04) < 0.05, r"
 
   docker:
     name: Docker image builds and starts

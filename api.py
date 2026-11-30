@@ -65,8 +65,8 @@ app = FastAPI(title="Self-Healing Fleet maintenance API", dependencies=[Depends(
               description="Streaming triage, automatic work orders, technician closure, registry-backed models.")
 
 class Engine(BaseModel):
-    unit: int = Field(1, ge=1, description="engine id, used in the work order id")
-    readings: list[Reading] = Field(min_length=1, description="the engine's cycles so far, any order")
+    unit: int = Field(1, ge=1, le=99_999, description="engine id, used in the work order id")
+    readings: list[Reading] = Field(min_length=1, max_length=5_000, description="the engine's cycles so far, any order")
 
 
 class Closure(BaseModel):
@@ -487,6 +487,8 @@ def close_work_order(wo_id: str, closure: Closure):
     wo = find(wo_id)
     if wo["status"] == "closed":
         raise HTTPException(409, f"{wo_id} is already closed")
+    if wo["status"] == "awaiting approval":  # an uncertain call is decided by an engineer, never closed around them
+        raise HTTPException(409, f"{wo_id} needs an engineer's decision first (POST /work-orders/{wo_id}/approve)")
     save_closure(wo, closure)
     if wo_id in _live_orders and closure.outcome == "repaired":
         engine = _live[(_live_orders[wo_id]["fleet"], wo["unit"])]
