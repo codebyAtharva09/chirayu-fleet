@@ -309,6 +309,20 @@ def test_input_validation(client):
     assert client.post("/fleets/FD001/assess", json={"readings": [reading, reading]}).status_code == 422
     assert client.post("/fleets/FD001/assess", json={"readings": []}).status_code == 422
     assert client.post("/fleets/FD001/engines/1/readings", json={**reading, "cycle": 0}).status_code == 422
+    # bounded state: engine ids out of range and unknown fleets are refused before anything is stored
+    assert client.post("/fleets/FD001/engines/0/readings", json=reading).status_code == 422
+    assert client.post("/fleets/FD001/engines/100000/readings", json=reading).status_code == 422
+    assert client.post("/fleets/FD009/engines/1/readings", json=reading).status_code == 404
+
+
+def test_the_engine_limit_protects_the_process(client, monkeypatch):
+    import api
+    monkeypatch.setattr(api, "MAX_LIVE_ENGINES", 1)
+    _, test = load_subset(DATA, "FD001")
+    first = rows(test[test["unit"] == 1])[0]
+    assert client.post("/fleets/FD001/engines/1/readings", json=first).status_code == 200
+    assert client.post("/fleets/FD001/engines/2/readings", json=first).status_code == 429
+    assert client.get("/health").json()["auth_required"] is False
 
 
 def test_served_model_follows_promotion_and_rollback(tmp_path, monkeypatch):
@@ -493,3 +507,19 @@ def test_switch_to_a_different_model_keeps_the_open_order(tmp_path, monkeypatch)
     assert any(h[1] == "MODEL" for h in after["history"])
     if order["severity"] == "CRITICAL":
         assert after["required_by_cycle"] <= order["required_by_cycle"]
+
+
+def test_an_order_whose_engine_recovers_goes_to_a_person(client):
+    """The model never closes an order; when the engine now reads healthier than its open order, the review queue
+    asks a person to confirm it or close it as no fault found (RV)."""
+    import api
+    engine, crit = critical_engine()
+    unit = int(crit["unit"])
+    for reading in rows(engine):
+        state = client.post(f"/fleets/FD001/engines/{unit}/readings", json=reading).json()
+    assert state["work_order"]["severity"] == "CRITICAL"
+    assert not [r for r in client.get("/live/reviews").json() if r["code"] == "RV"]
+    api._live[("FD001", unit)]["state"]["level"] = "WATCH"  # as if the latest readings had recovered
+    rv = [r for r in client.get("/live/reviews").json() if r["code"] == "RV"]
+    assert rv and rv[0]["unit"] == unit and state["work_order"]["wo_id"] in rv[0]["reason"]
+    assert client.get(f"/work-orders/{state['work_order']['wo_id']}").json()["status"] == "open"

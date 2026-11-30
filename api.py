@@ -18,6 +18,7 @@ technician's app calls.
 - Every answer comes from the fleet's champion version in the MLflow registry; a promotion or rollback
   there changes what is served on the next request.
 """
+import hmac
 import json
 import os
 import sqlite3
@@ -43,11 +44,14 @@ from pm.serving import EngineStream
 ROOT = Path(__file__).resolve().parent
 ARTIFACTS = ROOT / "artifacts"
 CLOSURES = Path(os.environ.get("CMMS_STORE", ROOT / "cmms" / "closures.json"))
+MAX_UNIT = int(os.environ.get("TELIPORT_MAX_UNIT", 99_999))            # engine ids accepted on the stream
+MAX_LIVE_ENGINES = int(os.environ.get("TELIPORT_MAX_LIVE_ENGINES", 20_000))  # bounded memory per process
 
 def require_key(request: Request, x_api_key: str | None = Header(default=None)):
     """With TELIPORT_API_KEY set, every endpoint but /health and the API docs needs the X-API-Key header."""
     key = os.environ.get("TELIPORT_API_KEY")
-    if key and request.url.path not in ("/health", "/docs", "/redoc", "/openapi.json") and x_api_key != key:
+    if key and request.url.path not in ("/health", "/docs", "/redoc", "/openapi.json") and not hmac.compare_digest(
+            (x_api_key or "").encode(), key.encode()):  # constant-time: the comparison leaks nothing about the key
         raise HTTPException(401, "missing or wrong X-API-Key")
 
 
@@ -368,7 +372,8 @@ def health():
     return {"status": "ok", "champion_versions": {s: v for s, v in served.items() if v},
             "served_models": {s: m.version for s, (m, _) in _served.items()}, "service_code_version": CODE_VERSION,
             "model_age": ages, "stale_models": sorted(s for s, a in ages.items() if a and a["stale"]),
-            "live_engines": len(_live), "live_work_orders": len(_live_orders)}
+            "live_engines": len(_live), "live_work_orders": len(_live_orders),
+            "auth_required": bool(os.environ.get("TELIPORT_API_KEY"))}
 
 
 def model_age(subset):
@@ -511,6 +516,11 @@ def stream_reading(subset: str, unit: int, reading: Reading):
     """The telematics path: one new cycle for one engine. The agent triages the new cycle in the context of
     the engine's whole current life and opens or escalates its work order automatically. Readings of one engine
     are processed one at a time, so two requests can never interleave on the same history."""
+    if not 1 <= unit <= MAX_UNIT:
+        raise HTTPException(422, f"engine id must be 1-{MAX_UNIT}")
+    check_fleet(subset)  # before any per-engine state is created
+    if (subset, unit) not in _live and len(_live) >= MAX_LIVE_ENGINES:
+        raise HTTPException(429, f"this instance already tracks {MAX_LIVE_ENGINES} engines; add an instance")
     with engine_lock(subset, unit):
         return _stream_reading(subset, unit, reading)
 
@@ -592,7 +602,7 @@ def shadow_report(subset: str):
 def review_queue():
     """The human review queue: every exception the agent refused to decide alone, newest first, with its
     reason code (E0 untrusted data, E1 conflicting signals, E2 band too wide, E3 model unavailable), plus every
-    open work order past its deadline (OD)."""
+    open work order past its deadline (OD) and every open order whose engine now reads healthier (RV)."""
     queue = [{"fleet": fleet, "unit": unit, "life": e["life"], "cycle": cycle, "code": reason[:2], "reason": reason,
               "suspect_sensors": e["stream"].suspects.get(cycle, []) if reason.startswith("E0") else []}
              for (fleet, unit), e in _live.items() if e["stream"] for u, cycle, reason in e["stream"].agent.reviews]
@@ -602,6 +612,15 @@ def review_queue():
             queue.append({"fleet": wo["fleet"], "unit": wo["unit"], "life": None, "cycle": now, "code": "OD",
                           "reason": f"OVERDUE {wo['wo_id']} {wo['severity']}: required by cycle {wo['required_by_cycle']}, "
                                     f"{wo['overdue_by']} cycles late", "suspect_sensors": []})
+        engine = _live.get((wo["fleet"], wo["unit"]))
+        state = engine and engine["life"] == wo["life"] and engine["state"]
+        if (wo["status"] != "closed" and state and state.get("level") in LEVELS
+                and LEVELS.index(state["level"]) < LEVELS.index(wo["severity"])):
+            # the engine now reads healthier than its open order: never closed by the model, a person confirms
+            queue.append({"fleet": wo["fleet"], "unit": wo["unit"], "life": wo["life"], "cycle": state["cycle"],
+                          "code": "RV", "reason": f"RECOVERED {wo['wo_id']} {wo['severity']}: the engine now reads "
+                                                  f"{state['level']}; confirm the order or close it as no fault found",
+                          "suspect_sensors": []})
     return sorted(queue, key=lambda r: r["cycle"], reverse=True)
 
 

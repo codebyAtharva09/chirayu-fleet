@@ -116,6 +116,26 @@ Scenario: a model trained on FD001 meets FD003 engines that have a second fault 
 
 After every decision has been made, the FD003 test RMSE is confirmed at 21.2 → 10.1.
 
+**The same loop on the served model** (`python served_retrain.py`): the `fleet-FD001` bundle the API serves is
+retrained on FD001 + new FD003 engines, through the running API, in a scratch registry (repeated over 3 engine splits).
+
+| Step | Result |
+|---|---|
+| Drift on the served model's own features | PSI > 0.2 on 44%; error on the new engines ×1.49 its out-of-fold error |
+| Challenger bundle | LightGBM fold models refit in 8 s, 90% band recalibrated; preprocessing, health monitor and fault fingerprint kept |
+| Shadow | 381 live readings beside the champion; where their levels differed (44 readings), the challenger was closer to the truth 100% of the time |
+| Gate | FD003 held-out RMSE 17.0 → 8.4; FD001 guard on the same 20 unseen engines 9.9 → 9.3 (paired bootstrap 95% CI of the difference -1.12 to 0.02) |
+| Label-free check, before promotion | on the registered artifact: the same side of the CRITICAL threshold on all but 1.7% of near-failure cycles (limit 5%; 1.7%–2.9% over 3 splits) → promoted; the API serves it at once |
+| Open orders | carried across the switch: never weakened, deadline never later, a `MODEL v1 -> v2` event in their history |
+| Canary (simulated: the next failures' labels are scored at once) | 8.6 vs 15.6 → kept |
+| Release drills | blocked before promotion: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10). Not blocked: one sensor's offset wrong (+1 standard deviation) (it moves ~1.4% of calls; the canary has to catch it). A defect forced past the checks was rolled back 1.6 s after promotion |
+| After every decision | FD003 test RMSE 21.6 → 10.1; the agent calls 4 → 14–14 of 14 near-failure FD003 test engines CRITICAL (3 splits), plus 4–5 early calls, all within 40 cycles of failure; FD001 test 10.99 → 11.11 (LightGBM only, no CNN-GRU) |
+
+**Cost threshold chosen out of sample** (`fold_check.py --nested-only`, fully nested): inside each fleet, for each
+fold of engines the CRITICAL threshold is chosen by models and bands refit without that fold, then applied to it;
+the saving against the best fixed schedule (chosen with hindsight) is 28–36% for failure costs of 5–100
+planned visits, with 1 failure in 709 engines (core CRITICAL rule, LightGBM out of fold).
+
 Other release safeguards:
 - **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
@@ -161,6 +181,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `uvicorn api:app --port 8000` | maintenance API (docs at `/docs`): streaming readings, automatic work orders with a CMMS lifecycle, human review queue, shadow scoring; restart-safe (every reading and order is stored) |
 | `streamlit run dashboard.py` | technician console, live fleet replay, work orders, engine replay, model health, cost, registry |
 | `python fleet_sim.py --fleet FD001 --engines 5` | telematics simulator that streams engines to the API cycle by cycle |
+| `python served_retrain.py` | the retraining loop on the served `fleet-FD001` bundle through the API, with a label-free release check and a release drill |
 | `python retrain.py --data ../data/CMAPSS --watch inbox` | retraining on arrival: a batch dropped in `inbox/` is contract-checked, then drift → retrain → gate → promote → rollback |
 | `python verify_results.py --data ../data/CMAPSS` | recomputes RMSE, NASA score and band coverage from NASA's answer files and checks the recorded input-file hashes |
 | `python analysis.py --data ../data/CMAPSS` | ablations, shuffled-target control, 5-seed spread, bootstrap intervals, error by remaining life, regime and history length |
@@ -168,7 +189,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 64 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 69 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; `docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip`, then `docker run -p 8000:8000 chirayu-fleet` for the API |
 
 ## What runs
@@ -234,6 +255,7 @@ demo.py             the scripted live demo of the whole loop
 api.py              FastAPI maintenance API
 dashboard.py        Streamlit monitoring dashboard and technician console
 retrain.py          retraining on demand or on arrival (watch folder)
+served_retrain.py   the retraining loop on the served fleet model, through the API
 fleet_sim.py        telematics simulator for the streaming API
 analysis.py         ablations, controls and bootstrap intervals
 verify_results.py   independent recomputation of the headline numbers

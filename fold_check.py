@@ -152,12 +152,95 @@ def cost_vs_best_fixed(data_dir):
     return out
 
 
+def nested_threshold(data_dir, sweep=(0, 5, 10, 15, 20, 25, 30, 40, 50)):
+    """The cost saving with the CRITICAL threshold chosen out of sample, fully nested. Inside each fleet, for each
+    outer fold k of engines: the inner folds (all but k) are scored by LightGBM models and 90% bands refit WITHOUT
+    fold k, the threshold is chosen on them, and it is then applied to fold k, scored by the usual out-of-fold
+    model and band (fit on every fold but k). Fold k's labels never touch its own threshold. It uses the core
+    CRITICAL rule (first cycle the band's lower edge reaches the threshold), isolating the threshold choice."""
+    from pm.config import ALPHA
+    from pm.conformal import MondrianConformal
+    from run_experiments import NOTICE
+
+    def outcomes(u, c, lo):
+        out = []
+        for unit in np.unique(u):
+            rows = u == unit
+            life, cyc, low = int(c[rows].max()), c[rows], lo[rows]
+            per = {}
+            for T in sweep:
+                hit = np.flatnonzero(low <= T)
+                lead = life - int(cyc[hit[0]]) if hit.size else -1
+                per[T] = (False, life - lead) if lead >= NOTICE else (True, life)
+            out.append(per)
+        return out
+
+    def rate(rows, T, ratio):
+        failed = sum(r[T][0] for r in rows)
+        return 1000 * (len(rows) - failed + ratio * failed) / sum(r[T][1] for r in rows), failed
+
+    R = json.loads((ROOT / "artifacts" / "results.json").read_text())
+    ratios = list(R["policy_cost"]["by_ratio"])
+    scored = {r: [] for r in ratios}  # failure cost -> outcomes of every engine under its out-of-sample threshold
+    chosen = {r: [] for r in ratios}
+    fixed20 = []
+    for subset in SUBSETS:
+        train, _ = load_subset(data_dir, subset)
+        train = train.sort_values(["unit", "cycle"]).reset_index(drop=True)
+        u, y = train["unit"].to_numpy(), np.minimum(train["rul"].to_numpy(), RUL_CAP).astype(float)
+        c = train["cycle"].to_numpy()
+        folds, tuned = unit_folds(u, N_FOLDS, SEED), tuned_params(subset)
+        F = features(Preprocessor().fit(train), train)
+
+        def oof_over(keep):
+            """Out-of-fold estimates and band lower edges over the folds in `keep`, using only those folds."""
+            pred, lo = np.full(len(y), np.nan), np.full(len(y), np.nan)
+            for j in keep:
+                val, rest = folds == j, np.isin(folds, [f for f in keep if f != j])
+                fit, inner = inner_split(u, rest, SEED + j)
+                pred[val] = clip(fit_lgb(F[fit], y[fit], F[inner], y[inner], tuned).predict(F[val]))
+            for j in keep:
+                val, rest = folds == j, np.isin(folds, [f for f in keep if f != j])
+                lo[val] = MondrianConformal(ALPHA).fit(pred[rest], y[rest]).interval(pred[val])[0]
+            return lo
+
+        lo_all = oof_over(list(range(N_FOLDS)))
+        for k in range(N_FOLDS):
+            inner_folds = [f for f in range(N_FOLDS) if f != k]
+            lo_in = oof_over(inner_folds)
+            m_in = np.isin(folds, inner_folds)
+            inner_rows = outcomes(u[m_in], c[m_in], lo_in[m_in])
+            outer_rows = outcomes(u[folds == k], c[folds == k], lo_all[folds == k])
+            fixed20 += outer_rows
+            for r in ratios:
+                T = min(sweep, key=lambda T: rate(inner_rows, T, float(r))[0])
+                chosen[r].append(T)
+                scored[r] += [{"T": row[T]} for row in outer_rows]
+    best_fixed = json.loads((ROOT / "artifacts" / "fold_check.json").read_text())["cost_vs_best_fixed_interval"]
+    out = {}
+    for r in ratios:
+        nested, failures = rate(scored[r], "T", float(r))
+        f20 = rate(fixed20, 20, float(r))[0]
+        bf = best_fixed[r]["best_fixed_interval"]
+        out[r] = {"nested_cost": round(nested, 3), "nested_failures": failures, "engines": len(scored[r]),
+                  "thresholds_chosen": sorted(set(chosen[r])), "fixed_threshold_20_cost": round(f20, 3),
+                  "best_fixed_interval": bf, "saving_nested_vs_best_fixed": round(1 - nested / bf, 3),
+                  "saving_threshold_20_vs_best_fixed": round(1 - f20 / bf, 3)}
+    return out
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(default_data_dir()))
     ap.add_argument("--cost-only", action="store_true", help="only refresh the cost comparison")
+    ap.add_argument("--nested-only", action="store_true", help="only add the nested threshold check")
     args = ap.parse_args()
     path = ROOT / "artifacts" / "fold_check.json"
+    if args.nested_only:
+        out = json.loads(path.read_text())
+        out["cost_threshold_chosen_out_of_sample"] = nested_threshold(args.data)
+        path.write_text(json.dumps(out, indent=2))
+        print(json.dumps(out["cost_threshold_chosen_out_of_sample"], indent=1))
+        raise SystemExit
     if args.cost_only:
         out = json.loads(path.read_text())
         out["cost_vs_best_fixed_interval"] = cost_vs_best_fixed(args.data)

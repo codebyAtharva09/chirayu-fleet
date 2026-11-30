@@ -183,6 +183,17 @@ def main():
         f"failures {'kept' if d['post_deployment']['passed'] else 'rolled back'} it; a deliberately broken release "
         f"(RMSE {d['release_drill']['new_champion']:.1f}) was {'rolled back automatically' if d['release_drill']['rolled_back'] else 'NOT caught'}.",
         ]
+        served = art / "served_retrain.json"
+        if served.exists():
+            s = json.loads(served.read_text())
+            g, ct, dr = s["gate"], s["test_confirmation_after_decision"]["FD003_test"], s["forced_drill"]
+            lines.append(f"- **The same loop on the served bundle** (`served_retrain.py`, through the API): fleet-FD001 "
+                         f"retrained on FD001 + FD003 cut held-out FD003 RMSE {g['FD003_held_out']['champion']:.1f} → "
+                         f"{g['FD003_held_out']['challenger']:.1f} and was promoted with open orders carried over; "
+                         f"near-failure FD003 test engines with a CRITICAL lower edge went "
+                         f"{ct['champion']['near_failure_flagged_critical']} → {ct['in_service']['near_failure_flagged_critical']} "
+                         f"of {ct['in_service']['near_failure']}; gross release defects were blocked by a label-free check "
+                         f"before promotion, and one forced past it was rolled back in {dr['seconds_to_rollback']:.1f} s.")
         if "drift_tests" in d:
             dt = d["drift_tests"]
             lines.append(f"  Drift by two tests: PSI > 0.2 on {pct(dt['psi_over_0.2_share'])} of features, Wasserstein "
