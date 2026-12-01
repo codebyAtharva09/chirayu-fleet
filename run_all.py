@@ -2,7 +2,7 @@
 MLflow tracking and registry, retraining flow) -> edge pack -> tests of everything produced -> dashboard.
 
     python run_all.py --data CMAPSSData.zip              # NASA's download as is: tests + full pipeline
-    python run_all.py --data ../data/CMAPSS --serve      # ... then open the dashboard and the MLflow UI
+    python run_all.py --data ../data/CMAPSS --serve      # ... then start the API, the dashboard and the MLflow UI
 """
 import argparse
 import io
@@ -76,7 +76,7 @@ def main():
     ap.add_argument("--analysis", action="store_true", help="also run the ablations and bootstrap intervals (~5 min)")
     ap.add_argument("--fleet-demo", action="store_true",
                     help="also onboard the simulated compressor fleet from its mapping file and run it (~4 min)")
-    ap.add_argument("--serve", action="store_true", help="start the dashboard and the MLflow UI afterwards")
+    ap.add_argument("--serve", action="store_true", help="start the maintenance API, the dashboard and the MLflow UI afterwards")
     args = ap.parse_args()
     if sys.version_info < (3, 11):
         sys.exit(f"Python 3.11 or newer is needed (pandas 3); this is {sys.version.split()[0]}.")
@@ -117,6 +117,8 @@ def main():
         subprocess.Popen([sys.executable, "-m", "mlflow", "ui", "--backend-store-uri",
                           f"sqlite:///{(ROOT / 'mlops' / 'mlflow.db').as_posix()}", "--port", "5000"], cwd=ROOT)
         print("\nMLflow UI: http://127.0.0.1:5000")
+        subprocess.Popen([sys.executable, "-m", "uvicorn", "api:app", "--port", "8000"], cwd=ROOT)
+        print("maintenance API: http://127.0.0.1:8000/docs  (stream engines into it: python fleet_sim.py --engines 5)")
         run("dashboard", [sys.executable, "-m", "streamlit", "run", "dashboard.py"])
 
 

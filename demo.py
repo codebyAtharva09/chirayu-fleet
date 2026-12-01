@@ -11,11 +11,10 @@ results and registry are never touched. Every step checks its own outcome and st
  3 No guessing      a sensor-bus failure goes to the human review queue, never into a work order
  4 Technicians act  acknowledge; close one order as repaired (the engine starts a new life) and one as
                     no fault found (muted, raised again only when the engine gets worse)
- 5 New fleet        a batch of FD003 engines dropped in the watch folder: drift by two tests -> retrain ->
-                    gate on held-out engines -> promote -> canary check on the next failures
- 6 Bad release      a deliberately broken model is force-promoted, caught and rolled back automatically
- 7 Live switch      a re-release of the served fleet model is promoted; the running API switches to it
-                    within seconds, and back again on rollback
+ 5 New fleet        FD003 engines bring a new fault mode: drift fires on the served fleet-FD001 bundle, which is
+                    retrained, gated on engines it never saw and checked before promotion (served_retrain.py's split)
+ 6 Live switch      the retrained bundle scores live readings in shadow, then is promoted while the API runs
+ 7 Bad release      a broken bundle is forced live; the release check catches it and it is rolled back
  8 Restart          the API process is killed and restarted; engines, lives and orders come back
 """
 import argparse
@@ -154,7 +153,6 @@ def main():
     import mlflow  # noqa: E402  (after the environment points at the scratch store)
     from pm import registry  # noqa: E402
     from pm.data import load_subset  # noqa: E402
-    import retrain  # noqa: E402
     logging.getLogger("mlflow").setLevel(logging.ERROR)  # after the import, which sets its own level
 
     api, dash, timings = Api(args.port, env), None, {}
@@ -232,65 +230,103 @@ def main():
         say(f"cycle {state['cycle']}: engine {b['unit']} got worse -> raised again as {state['work_order']['wo_id']} "
             f"{state['work_order']['severity']}")
 
-        # 5 + 6 --------------------------------------------------------------------------------------------
-        step(5, "New fleet: a batch dropped in the watch folder retrains, gates and promotes", args.pace)
-        inbox = scratch / "inbox"
-        inbox.mkdir()
-        shutil.copy(Path(args.data) / "train_FD003.txt", inbox / "FD003.txt")
+        # 5 ------------------------------------------------------------------------------------------------
+        step(5, "New fleet: FD003 engines bring a new fault; the served model retrains, gated and checked", args.pace)
+        import numpy as np
+        import pandas as pd
+        from pm import release
+        from pm.metrics import psi
+        from run_experiments import RETRAIN_TRIGGER, fit_lgb, tuned_params
+        from served_retrain import capped, champion_out_of_fold, rmse
+        client = registry.setup("teliport-pm")
+        with contextlib.redirect_stderr(io.StringIO()):
+            champion, before = registry.load_fleet("fleet-FD001")  # the bundle the API is serving right now
+        a_tr, _ = load_subset(args.data, "FD001")
+        b_tr, _ = load_subset(args.data, "FD003")
+        b_tr = b_tr.assign(unit=b_tr["unit"] + 1000)
+        rng = np.random.default_rng(42)  # the same engine split as served_retrain.py, so the numbers match the deck
+        guard = rng.choice(a_tr["unit"].unique(), 20, replace=False)
+        held = rng.choice(b_tr["unit"].unique(), 50, replace=False)
+        a_guard, b_new = a_tr[a_tr["unit"].isin(guard)], b_tr[~b_tr["unit"].isin(held)]
+        gate_df = b_tr[b_tr["unit"].isin(held[:25])]
+        Fa, Fb = release.features(champion, a_tr), release.features(champion, b_new)
+        share = float(np.mean([psi(Fa[c].to_numpy(), Fb[c].to_numpy()) > 0.2 for c in Fa.columns if c != "cycle"]))
+        oof, y_guard = champion_out_of_fold(champion, a_tr, guard)
+        ratio = rmse(release.served_predictions(champion, b_new)[:, 0], capped(b_new)) / rmse(oof, y_guard)
+        expect(share >= RETRAIN_TRIGGER["drifted_feature_share"] or ratio >= RETRAIN_TRIGGER["error_ratio"], "drift did not fire")
+        say(f"drift on v{before}'s own features: PSI > 0.2 on {share:.0%}; error on the new engines x{ratio:.2f} its "
+            "out-of-fold error -> retrain")
         t0 = time.perf_counter()
-        with contextlib.redirect_stderr(io.StringIO()):  # MLflow's own registration chatter
-            outcome = retrain.process_inbox(inbox, args.data, "FD001", "rul-fleet")["FD003.txt"]
-        timings["batch dropped -> new champion, drill done (s)"] = time.perf_counter() - t0
-        expect(outcome["status"] == "processed" and outcome["promoted"] and outcome["post_deployment"]["passed"],
-               f"retraining flow: {outcome}")
+        challenger, _ = release.retrain(champion, pd.concat([a_tr[~a_tr["unit"].isin(guard)], b_new], ignore_index=True),
+                                        fit_lgb, tuned_params("FD001"), 42)
+        timings["retrain of the served bundle (s)"] = time.perf_counter() - t0
+        path = scratch / "FD001_retrained.pkl"
+        challenger.save(path)
+        with mlflow.start_run(run_name="demo: fleet-FD001 retrained on FD001 + FD003"), contextlib.redirect_stderr(io.StringIO()):
+            new = registry.register_bundle(path, "fleet-FD001", {"role": "challenger", "trained_on": "FD001+FD003"})
+        registry.set_challenger(client, "fleet-FD001", new)
+        p_old, p_new = (release.served_predictions(m, gate_df)[:, 0] for m in (champion, challenger))
+        g_new = (rmse(p_old, capped(gate_df)), rmse(p_new, capped(gate_df)))
+        g_old = (rmse(oof, y_guard), rmse(release.served_predictions(challenger, a_guard)[:, 0], y_guard))
+        with contextlib.redirect_stderr(io.StringIO()):
+            staged, _ = registry.load_fleet("fleet-FD001", alias="challenger")
+        check = release.release_check(staged, champion, a_guard)
+        expect(g_new[1] < g_new[0] and g_old[1] <= 1.10 * g_old[0] and check["passed"], f"gate {g_new} {g_old}; check {check}")
+        say(f"v{new} retrained in {timings['retrain of the served bundle (s)']:.0f} s (LightGBM, band, health monitor and "
+            f"fault fingerprint refit); gate on unseen engines: new fleet RMSE {g_new[0]:.1f} -> {g_new[1]:.1f}, "
+            f"old fleet {g_old[0]:.1f} -> {g_old[1]:.1f}")
+        say(f"release check before promotion: estimates agree on {1 - check['critical_call_disagreement']:.0%} of "
+            f"near-failure cycles; band covers {check['calibration']['band_coverage']:.0%} of 20 engines with recorded "
+            "failures -> passed")
 
         # 6 ------------------------------------------------------------------------------------------------
-        step(6, "Bad release: a broken model is force-promoted and rolled back automatically", args.pace)
-        drill = outcome["release_drill"]
-        expect(drill["rolled_back"], "the broken release was not rolled back")
-        say(f"broken model (feature columns misaligned): RMSE {drill['new_champion']:.1f} on the next failures vs "
-            f"{drill['previous']:.1f} for the champion -> rolled back automatically, "
-            f"{outcome['timings_seconds']['bad_release_to_rollback']:.1f} s after the failed canary check")
-        timings["bad release -> rolled back (s)"] = outcome["timings_seconds"]["bad_release_to_rollback"]
-
-        # 7 ------------------------------------------------------------------------------------------------
-        step(7, "Live switch: a different model scores in shadow, then is promoted while the API runs", args.pace)
-        client = registry.setup("teliport-pm")
-        before = registry.alias_version(client, "fleet-FD001", "champion")
-        # a genuinely different release: the same bundle with only 3 of its 5 fold LightGBM models and no CNN-GRU,
-        # so shadow scoring has a real difference to measure
-        from pm.serving import FleetModel
-        variant = FleetModel.load(ROOT / "serving" / "FD001.pkl")
-        variant.lgb_models, variant.w, variant.version = variant.lgb_models[:3], 1.0, variant.version + "-3of5"
-        variant_path = scratch / "FD001_variant.pkl"
-        variant.save(variant_path)
-        with mlflow.start_run(run_name="demo: new release of fleet-FD001"), contextlib.redirect_stderr(io.StringIO()):
-            new = registry.register_bundle(variant_path, "fleet-FD001", {"role": "new release (demo): 3 of 5 fold models"})
-        registry.set_challenger(client, "fleet-FD001", new)
+        step(6, "Shadow, then promotion while the API runs", args.pace)
         time.sleep(5.5)  # the API re-reads aliases every 5 s
-        life2 = [{**r, "cycle": i + 1} for i, r in enumerate(a_rows)][1:21]  # engine a, life 2, cycles 2-21
-        for r in life2:
-            api.post(f"/fleets/FD001/engines/{a['unit']}/readings", r)
+        u = int(held[25])  # a new engine none of the decisions used
+        new_rows = readings(b_tr.assign(rul=0), u)[:40]
+        for r in new_rows:
+            api.post(f"/fleets/FD001/engines/{u}/readings", r)
         shadow = api.get("/fleets/FD001/shadow").get(new)
-        expect(shadow and shadow["readings"] >= len(life2) - 2, f"shadow scoring: {shadow}")
-        say(f"v{new} in shadow beside v{before}: {shadow['readings']} live readings scored, mean RUL difference "
-            f"{shadow['mean_abs_rul_difference']} cycles, same level {shadow['same_level_share']:.0%} (a different "
-            "release: 3 of the 5 fold models, no CNN-GRU)")
+        expect(shadow and shadow["readings"] >= len(new_rows) - 2, f"shadow scoring: {shadow}")
+        say(f"v{new} in shadow beside v{before}: {shadow['readings']} live readings of new engine {u - 1000}, mean RUL "
+            f"difference {shadow['mean_abs_rul_difference']} cycles; nothing it says is served")
         registry.promote(client, "fleet-FD001", new)
         timings["promotion -> API serving it (s)"] = wait_for_champion(api, "FD001", new)
-        say(f"fleet-FD001 v{before} -> v{new}: the running API switched in {timings['promotion -> API serving it (s)']:.1f} s")
-        registry.rollback(client, "fleet-FD001", "demo: rolled back")
-        timings["rollback -> API serving the old one (s)"] = wait_for_champion(api, "FD001", before)
-        say(f"rolled back: the API serves v{before} again after {timings['rollback -> API serving the old one (s)']:.1f} s")
+        say(f"fleet-FD001 v{before} -> v{new}: the running API switched in {timings['promotion -> API serving it (s)']:.1f} s; "
+            "open work orders are carried over, never weakened")
+
+        # 7 ------------------------------------------------------------------------------------------------
+        step(7, "Bad release: a broken bundle is forced live and rolled back automatically", args.pace)
+        broken = release.drills(challenger)["the two most important feature columns swapped"]
+        broken_path = scratch / "FD001_broken.pkl"
+        broken.save(broken_path)
+        with mlflow.start_run(run_name="demo: release drill"), contextlib.redirect_stderr(io.StringIO()):
+            bad = registry.register_bundle(broken_path, "fleet-FD001", {"role": "release drill", "defect": "columns swapped"})
+        registry.promote(client, "fleet-FD001", bad)  # an operator bypasses the release check
+        timings["broken release -> API serving it (s)"] = wait_for_champion(api, "FD001", bad)  # it really goes live
+        t_bad = time.perf_counter()
+        with contextlib.redirect_stderr(io.StringIO()):
+            live, _ = registry.load_fleet("fleet-FD001")
+        after = release.release_check(live, challenger, a_guard)
+        expect(not after["passed"], f"the broken release passed the check: {after}")
+        registry.rollback(client, "fleet-FD001", "release check failed after promotion")
+        timings["bad release -> rolled back (s)"] = time.perf_counter() - t_bad
+        timings["rollback -> API serving the good one (s)"] = wait_for_champion(api, "FD001", new)
+        say(f"v{bad} (two feature columns swapped) forced live, served by the API after "
+            f"{timings['broken release -> API serving it (s)']:.1f} s: the release check fails (estimates agree on only "
+            f"{1 - after['critical_call_disagreement']:.0%}) -> rolled back in {timings['bad release -> rolled back (s)']:.1f} s; "
+            f"the API serves v{new} again {timings['bad release -> rolled back (s)'] + timings['rollback -> API serving the good one (s)']:.0f} s "
+            "after the bad release went live")
 
         # 8 ------------------------------------------------------------------------------------------------
         step(8, "Restart: kill the API process; engines, lives and orders come back", args.pace)
         orders = sorted((o["wo_id"], o["status"]) for o in api.get("/live/work-orders?status=all"))
         engines = api.get("/fleets/FD001/live")
+        alive = lambda es: sorted((e["unit"], e["life"], e["cycles"]) for e in es)  # re-scored by today's champion
         api.stop()
         timings["restart with state rebuilt (s)"] = api.start()
         expect(sorted((o["wo_id"], o["status"]) for o in api.get("/live/work-orders?status=all")) == orders
-               and api.get("/fleets/FD001/live") == engines, "state differs after the restart")
+               and alive(api.get("/fleets/FD001/live")) == alive(engines), "state differs after the restart")
         say(f"restored {len(engines)} engines and {len(orders)} work orders: " + ", ".join(f"{i} ({s})" for i, s in orders))
 
         say(f"\n{'=' * 78}\n Timings\n{'=' * 78}")

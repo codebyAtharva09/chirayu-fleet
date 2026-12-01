@@ -427,9 +427,36 @@ with health_tab:
                           yaxis_range=[0, min(float(curves.max().max()), 4 * row["fixed_interval"])],
                           legend=dict(orientation="h", y=1.12))
         st.plotly_chart(fig)
+    served_path = art(subset) / "served_retrain.json"
+    if subset == "FD001" and served_path.exists():
+        sr = json.loads(served_path.read_text())
+        st.subheader("Self-healing on the served model: drift → retrain → gate → release check → promote")
+        d, g, lf, ct = sr["drift"], sr["gate"], sr["label_free_check"], sr["test_confirmation_after_decision"]["FD003_test"]
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Features drifted (PSI > 0.2)", f"{d['psi_over_0.2_share']:.0%}")
+        c2.metric("Error on the new fleet", f"×{d['error_ratio']:.2f}", help="vs the served model's own out-of-fold error")
+        c3.metric("Release check", "passed" if lf["passed"] else "held",
+                  help=f"estimates agree on {1 - lf['critical_call_disagreement']:.0%}; band covers "
+                       f"{lf['calibration']['band_coverage']:.0%} of engines with recorded failures")
+        c4.metric("Decision", "promoted" if sr["promoted"] else "champion kept")
+        st.dataframe(pd.DataFrame({
+            "champion (fleet-FD001)": [f"{g['FD003_held_out']['champion']:.1f}", f"{g['FD001_guard']['champion_out_of_fold']:.1f}"],
+            "retrained on FD001 + FD003": [f"{g['FD003_held_out']['challenger']:.1f}", f"{g['FD001_guard']['challenger']:.1f}"]},
+            index=["RMSE, unseen engines of the new fleet (FD003)", "RMSE, the same 20 unseen FD001 engines"]))
+        drills = sr["release_drills"]
+        st.markdown(f"**After every decision (NASA test set):** FD003 RMSE {ct['champion']['rmse']:.1f} → "
+                    f"{ct['in_service']['rmse']:.1f}; near-failure engines called CRITICAL "
+                    f"{ct['champion']['near_failure_flagged_critical']} → {ct['in_service']['near_failure_flagged_critical']} "
+                    f"of {ct['in_service']['near_failure']}.\n\n"
+                    f"**Release drills:** {sum(v['blocked_before_promotion'] for v in drills.values())} of {len(drills)} "
+                    f"defects blocked before promotion; a broken release forced live was rolled back in "
+                    f"{sr['forced_drill']['seconds_to_rollback']:.0f} s.\n\n"
+                    f"**Orders name the new fault:** {sr['suspected_fault_on_orders']['in_service_agrees']} of "
+                    f"{sr['suspected_fault_on_orders']['engines']} near-failure FD003 engines agree with an independent "
+                    "fingerprint (served_retrain.py).")
     drift = results.get("drift_demo")
     if drift:
-        st.subheader("Drift monitor → retrain trigger → champion / challenger gate")
+        st.subheader("The same loop on a lighter stand-in model (rul-fleet, quick check in every pipeline run)")
         trig = drift["trigger"]
         c1, c2, c3 = st.columns(3)
         c1.metric("Features drifted (PSI > 0.2)", f"{trig['drifted_feature_share']:.0%}",

@@ -178,7 +178,7 @@ def main():
                      f"mode ({pct(c['accuracy'])}); cluster names were matched on training machines only.")
     if d:
         lines += [
-        f"- **Retraining flow in the live demo** (a lighter stand-in model, `{d['model']}`, so the demo runs in seconds: "
+        f"- **Retraining flow, quick check in every pipeline run** (a lighter stand-in model, `{d['model']}`: "
         "an FD001-trained LightGBM meets FD003 engines; the served-bundle run follows): drift on "
         f"{pct(d['trigger']['drifted_feature_share'])} of features and error ×{d['trigger']['error_ratio']:.2f} "
         f"fired the trigger; the challenger cut held-out FD003 RMSE {d['gate']['FD003_held_out']['champion']:.1f} → "
@@ -218,7 +218,7 @@ def main():
         if "timings_seconds" in d:
             ts = d["timings_seconds"]
             lines.append(f"  Trigger to new champion in {ts['trigger_to_new_champion']:.0f} s (retraining included); a "
-                         f"bad release rolled back {ts['bad_release_to_rollback']:.1f} s after it went live (the demo's lighter model; the served bundle's numbers follow).")
+                         f"bad release rolled back {ts['bad_release_to_rollback']:.1f} s after it went live (the stand-in; the served bundle's numbers follow).")
     if all("alarm_management" in S[s] for s in SUBSETS):
         lines += ["", "## Alarm management (ISA-18.2 terms; full-life replay of every training machine)", "",
                   "| | " + " | ".join(SUBSETS) + " |", "|---|" + "---|" * len(SUBSETS)]

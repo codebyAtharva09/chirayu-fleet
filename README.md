@@ -111,8 +111,8 @@ Rules for every work order:
 
 ### The MLOps loop
 
-**The live demo's version** (`demo.py`, what the video shows) runs the loop on a lighter stand-in model (`rul-fleet`,
-LightGBM only) so it finishes in seconds; the served-model version and its numbers follow below. Scenario: a model
+**A quick check in every pipeline run** (`run_experiments.py`) runs the loop on a lighter stand-in model (`rul-fleet`,
+LightGBM only) so it finishes in seconds; the served-model version, which the live demo (`demo.py`) runs, follows below. Scenario: a model
 trained on FD001 meets FD003 engines that have a second fault mode.
 
 | Step | What happens | Result |
@@ -196,7 +196,7 @@ python demo.py --dashboard                                # the whole loop live,
 | Command | What it does |
 |---|---|
 | `python run_experiments.py --data ../data/CMAPSS` | the pipeline alone; `--quick` is an FD001 smoke test that never replaces the served models |
-| `python demo.py --dashboard` | the loop live in about 3 minutes, on scratch copies. Steps: work orders open and escalate; a sensor-bus failure goes to a human; technicians acknowledge and close; a new fleet triggers retraining and promotion; a broken release is rolled back; the running API switches models; a restart restores every engine |
+| `python demo.py --dashboard` | the loop live in about 3 minutes, on scratch copies. Steps: work orders open and escalate; a sensor-bus failure goes to a human; technicians acknowledge and close; a new fleet makes the served model retrain, pass its gate and release check, and score in shadow before the running API switches to it; a broken release forced live is rolled back; a restart restores every engine |
 | `uvicorn api:app --port 8000` | maintenance API (docs at `/docs`): streaming readings, automatic work orders with a CMMS lifecycle, human review queue, shadow scoring; restart-safe (every reading and order is stored) |
 | `streamlit run dashboard.py` | technician console, live fleet replay, work orders, engine replay, model health, cost, registry |
 | `python fleet_sim.py --fleet FD001 --engines 5` | telematics simulator that streams engines to the API cycle by cycle |
