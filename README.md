@@ -157,7 +157,7 @@ Other release safeguards:
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine downloads NASA's
   data, runs the 30 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
-  LightGBM test RMSE 11.04. The other 46 tests need the trained models and run locally after `run_all.py` (all 76
+  LightGBM test RMSE 11.04. The other 48 tests need the trained models and run locally after `run_all.py` (all 78
   pass). Dependabot reports new package versions weekly.
 - **Label delay:** before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
