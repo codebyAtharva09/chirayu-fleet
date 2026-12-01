@@ -75,8 +75,12 @@ def test_a_persistent_exception_is_queued_once_per_episode():
     for cycle in range(1, 11):  # health alarm vs a healthy RUL estimate, ten cycles running: one review
         agent.step(1, cycle, rul_hat=120, rul_lo=110, rul_hi=125, health=20, alarm=True)
     assert [r[2] for r in agent.reviews] == ["E1 health alarm contradicts RUL model"]
-    agent.step(1, 11, rul_hat=120, rul_lo=110, rul_hi=125, health=0.5, alarm=False)  # cleared
-    agent.step(1, 12, rul_hat=120, rul_lo=110, rul_hi=125, health=20, alarm=True)    # a new episode
+    agent.step(1, 11, rul_hat=120, rul_lo=110, rul_hi=125, health=0.5, alarm=False)  # one calm cycle: a flicker
+    agent.step(1, 12, rul_hat=120, rul_lo=110, rul_hi=125, health=20, alarm=True)    # same episode, not re-queued
+    assert len(agent.reviews) == 1
+    for cycle in range(13, 17):  # calm for longer than REVIEW_QUIET: the episode is over
+        agent.step(1, cycle, rul_hat=120, rul_lo=110, rul_hi=125, health=0.5, alarm=False)
+    agent.step(1, 17, rul_hat=120, rul_lo=110, rul_hi=125, health=20, alarm=True)    # a new episode
     assert len(agent.reviews) == 2
 
 
@@ -132,3 +136,21 @@ def test_fault_names_stay_put_when_the_fingerprint_is_refit():
     names = list(map(str, first.names_))
     again = FaultModeFingerprint().fit(D[::-1], sensors, dict(zip(first.sensors, first.centroids_[names.index("HPC")])))
     assert (first.predict(D) == again.predict(D)).all() and first.predict(hpc[None])[0] == "HPC"
+
+
+def test_exceptions_are_queued_once_per_episode_per_code():
+    """Two exceptions holding together are each queued once (no E1/E2 ping-pong), and a data fault on every other
+    cycle is one episode, not one review per bad cycle."""
+    from pm.agent import AgentConfig, TriageAgent
+    agent = TriageAgent(AgentConfig(), model_version="t", fleet="FD001")
+    for cycle in range(1, 11):
+        agent.step(1, cycle, 100.0, 90.0, 110.0, 0.1, False)
+        agent._review(1, cycle, "E1 health alarm contradicts the RUL model")
+        agent._review(1, cycle, "E2 interval too wide for an automatic call")
+    assert sorted(r[2][:2] for r in agent.reviews if r[0] == 1) == ["E1", "E2"]
+    for cycle in range(1, 13):
+        agent.step(2, cycle, 100.0, 90.0, 110.0, 0.1, False, data_ok=cycle % 2 == 0)
+    assert [r[2][:2] for r in agent.reviews if r[0] == 2] == ["E0"]
+    for cycle in range(20, 26):  # quiet for longer than REVIEW_QUIET: a new fault is a new episode
+        agent.step(2, cycle, 100.0, 90.0, 110.0, 0.1, False, data_ok=cycle != 25)
+    assert [r[2][:2] for r in agent.reviews if r[0] == 2] == ["E0", "E0"]

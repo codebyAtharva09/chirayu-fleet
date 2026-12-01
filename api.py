@@ -94,7 +94,8 @@ _shadow = {}      # fleet -> (FleetModel, registry version) of the challenger sc
 _live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state": last assessment}
 _live_orders = {}  # wo_id -> work order raised from the stream
 _events = deque(maxlen=500)  # recent work-order events, newest last
-_store_lock = threading.RLock()  # read-modify-write of the closure / acknowledgement / approval files
+_store_lock = threading.RLock()
+_ap_notified = set()  # orders whose overdue approval was already pushed  # read-modify-write of the closure / acknowledgement / approval files
 _db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
 
 
@@ -629,6 +630,9 @@ def review_queue():
         if wo["status"] == "awaiting approval" and state:
             asked = int(wo["approval_required"].rsplit("cycle ", 1)[-1].rstrip(")")) if "cycle " in wo["approval_required"] else state["cycle"]
             if state["cycle"] - asked >= APPROVAL_SLA_CYCLES:  # nobody decided: the engine keeps running, so escalate
+                if wo["wo_id"] not in _ap_notified:  # pushed once, not only shown to whoever polls
+                    _ap_notified.add(wo["wo_id"])
+                    notify("work_order.approval_overdue", wo)
                 queue.append({"fleet": wo["fleet"], "unit": wo["unit"], "life": wo["life"], "cycle": state["cycle"],
                               "code": "AP", "reason": f"APPROVAL WAITING {wo['wo_id']} {wo['severity']}: asked at cycle {asked}, "
                                                       f"{state['cycle'] - asked} cycles without a decision", "suspect_sensors": []})

@@ -68,11 +68,12 @@ class Api:
         self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "api:app", "--port", str(self.port),
                                       "--log-level", "warning"], cwd=ROOT, env=self.env)
         for _ in range(240):
+            # our own process must be alive: a leftover API on the same port would otherwise answer /health
+            expect(self.proc.poll() is None, f"the API process exited during startup (is port {self.port} taken?)")
             try:
                 self.get("/health")
                 return time.perf_counter() - t0
             except (OSError, ValueError):
-                expect(self.proc.poll() is None, "the API process exited during startup")
                 time.sleep(0.5)
         raise DemoFailed("the API did not come up")
 

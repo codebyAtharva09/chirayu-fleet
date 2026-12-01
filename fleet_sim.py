@@ -63,10 +63,10 @@ def main():
         elif start.get(unit):
             print(f"engine {unit}: resuming at cycle {rows[start[unit]]['cycle']}")
     print(f"streaming {len(units)} {args.fleet} engines {units} to {args.api}")
-    seen, t0, calls = {}, time.perf_counter(), 0
+    seen, t0, calls, serviced = {}, time.perf_counter(), 0, set()
     for i in range(max(len(rows) for rows in engines.values())):
         for unit, rows in engines.items():
-            if i < start.get(unit, 0) or i >= len(rows):
+            if i < start.get(unit, 0) or i >= len(rows) or unit in serviced:
                 continue
             reading = {k: (None if v != v else v) for k, v in rows[i].items()}  # NaN -> missing
             state = post(f"{args.api}/fleets/{args.fleet}/engines/{unit}/readings", reading)
@@ -78,10 +78,11 @@ def main():
                 print(f"cycle {state['cycle']:>3} engine {unit:>3}: {wo['severity']:<8} {wo['wo_id']} "
                       f"RUL {state['rul_estimate']} {state['rul_interval_90']} why {state['rul_drivers'][:2]} "
                       f"(model v{wo['registry_version']})")
-                if args.close_critical and wo["severity"] == "CRITICAL":
+                if args.close_critical and wo["severity"] == "CRITICAL" and wo.get("status") != "awaiting approval":
                     post(f"{args.api}/work-orders/{wo['wo_id']}/close",
                          {"technician": "fleet technician", "finding": f"{wo['suspected_fault']} degradation confirmed"})
-                    print(f"           technician closed {wo['wo_id']}: engine serviced, next readings start a new life")
+                    serviced.add(unit)  # its recorded life ends here; a new life would start again at cycle 1
+                    print(f"           technician closed {wo['wo_id']}: engine serviced and taken out of this replay")
             time.sleep(args.rate)
     elapsed = time.perf_counter() - t0
     if calls:

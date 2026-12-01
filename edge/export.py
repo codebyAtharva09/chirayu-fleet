@@ -95,10 +95,19 @@ def verify(fm, test, out):
     sys.path.insert(0, str(out))
     from edge_rul import EdgeModel
     edge = EdgeModel(out / "fleet.json")
-    worst, blend_gap = 0.0, []
+    from pm.serving import finite
+    worst, blend_gap, same_level, cycles, critical_differs = 0.0, [], 0, 0, 0
     for unit, engine in test.groupby("unit"):
         df = engine.drop(columns=["unit", "rul"])
-        _, F, _, pred, _, _, _, _ = fm.predict(df)
+        dfp, F, D, pred, lo, hi, ratio, ok = fm.predict(df)
+        # the server's level on every cycle (the full blend and its band), to compare with the edge's decisions
+        alarm = fm.health.alarms(ratio, np.ones(len(dfp), dtype=int))
+        names = np.array(fm.prep.sensors)
+        top = names[np.argsort(-fm.health.contributions(D), axis=1)[:, :3]]
+        faults, agent, server = fm.fault.predict(D), fm.new_agent(), []
+        for i, cycle in enumerate(dfp["cycle"]):
+            server.append(agent.step(1, int(cycle), finite(pred[i]), float(lo[i]), float(hi[i]), float(ratio[i]),
+                                     bool(alarm[i]), list(top[i]), faults[i], data_ok=bool(ok[i])))
         gbm = np.mean([np.clip(m.predict(F), 0, RUL_CAP) for m in fm.lgb_models], axis=0)
         states = [edge.step(row) for row in df.to_dict("records")]
         mine = np.array([s["rul"] for s in states])
@@ -108,6 +117,11 @@ def verify(fm, test, out):
         edge.reset()
         worst = max(worst, float(np.abs(mine - gbm).max()))
         blend_gap.append(abs(mine[-1] - pred[-1]))
+        levels = [s["level"] for s in states]
+        same_level += sum(a == b for a, b in zip(levels, server))
+        critical_differs += sum((a == "CRITICAL") != (b == "CRITICAL") for a, b in zip(levels, server))
+        cycles += len(levels)
+    verify.levels = {"cycles": cycles, "same_level": same_level / cycles, "critical_call_differs": critical_differs / cycles}
     return worst, float(np.mean(blend_gap))
 
 
@@ -120,4 +134,6 @@ if __name__ == "__main__":
     worst, gap = verify(fm, test, out)
     size = sum(p.stat().st_size for p in out.iterdir()) / 1e6
     print(f"edge pack {out} ({size:.1f} MB): max |edge - LightGBM| over every test cycle = {worst:.2e}; "
-          f"mean |edge - full blend| at the last cycle = {gap:.2f} cycles")
+          f"mean |edge - full blend| at the last cycle = {gap:.2f} cycles; same level as the server on "
+          f"{verify.levels['same_level']:.1%} of {verify.levels['cycles']} test cycles, CRITICAL call differs on "
+          f"{verify.levels['critical_call_differs']:.2%}")

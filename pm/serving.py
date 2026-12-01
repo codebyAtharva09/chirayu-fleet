@@ -114,9 +114,10 @@ class FleetModel:
 
 
 class EngineStream:
-    """One engine's live triage: each new cycle runs the models on that cycle only and steps a persistent
-    agent, so a reading costs the same however long the engine has run. Because cleaning, features and the
-    agent are causal, the result equals replaying the whole history with FleetModel.assess."""
+    """One engine's live triage: each new cycle steps a persistent agent and runs the models on that cycle only.
+    The causal cleaning and features still read the engine's history, so a reading costs more as the life grows
+    (bounded by the API's cycles-per-life cap). Because every step is causal, the result equals replaying the whole
+    history with FleetModel.assess."""
 
     def __init__(self, fleet, unit):
         self.fleet, self.unit = fleet, unit

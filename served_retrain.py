@@ -323,7 +323,14 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         for u in far_units:
             level, codes, alarm = triage(champion, b_te[b_te["unit"] == u].drop(columns=["unit", "rul"]), int(u))
             far[int(u)] = {"level": level, "reviews": codes, "health_alarm": alarm}
+        far_after = {}
+        for u in far_units:  # the same engines after the retrain: the refit health monitor should quieten on them
+            level, codes, alarm = triage(serving, b_te[b_te["unit"] == u].drop(columns=["unit", "rul"]), int(u))
+            far_after[int(u)] = {"level": level, "reviews": codes, "health_alarm": alarm}
         fallback = {"near_failure": len(near_units), "far_from_failure": len(far_units),
+                    "far_flagged_by_any_route_after_retrain": sum(v["level"] != "NORMAL" or v["health_alarm"] or bool(v["reviews"])
+                                                                  for v in far_after.values()),
+                    "far_high_or_critical_after_retrain": sum(v["level"] in ("HIGH", "CRITICAL") for v in far_after.values()),
                     "far_high_or_critical": sum(v["level"] in ("HIGH", "CRITICAL") for v in far.values()),
                     "far_flagged_by_any_route": sum(v["level"] != "NORMAL" or v["health_alarm"] or bool(v["reviews"])
                                                     for v in far.values()),

@@ -83,17 +83,25 @@ class TriageAgent:
             return "WATCH", "R3 persistent health alarm"
         return "NORMAL", "R4 within limits"
 
+    REVIEW_QUIET = 3  # cycles without an exception before the same exception may be queued again
+
     def _review(self, unit, cycle, reason):
-        """Queue an exception for a human, once per episode rather than once per cycle."""
+        """Queue an exception for a human once per episode, per exception code: two exceptions that hold together (E1
+        and E2) are each queued once, and a code is queued again only after REVIEW_QUIET cycles without it."""
         st = self.state[unit]
-        if st.get("last_review") != reason:
+        code = reason[:2]
+        active = st.setdefault("active_reviews", {})
+        if code not in active:
             self.reviews.append((unit, cycle, reason))
-            st["last_review"] = reason
+        active[code] = int(cycle)
 
     def step(self, unit, cycle, rul_hat, rul_lo, rul_hi, health, alarm, top_sensors=(), fault=None, data_ok=True):
         """rul_hat=None means the model service gave no answer this cycle."""
         c = self.cfg
         st = self.state.setdefault(unit, {"level": "NORMAL", "calm": 0})
+        active = st.get("active_reviews", {})
+        for code in [k for k, last in active.items() if int(cycle) - last > self.REVIEW_QUIET]:
+            del active[code]  # quiet long enough: the episode is over
         if not data_ok:  # untrustworthy input: never act on it automatically, hold the current level
             self._review(unit, cycle, "E0 data-quality check failed")
             return st["level"]

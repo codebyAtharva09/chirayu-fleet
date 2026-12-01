@@ -6,6 +6,7 @@ import numpy as np
 
 from .conformal import MondrianConformal
 from .fault_modes import FaultModeFingerprint
+from .health import HealthMonitor
 from .config import ALPHA, N_FOLDS, RUL_CAP, SEED
 from .features import build_features
 
@@ -53,9 +54,9 @@ def served_predictions(bundle, df):
 
 
 def retrain(champion, train, fit_lgb, params=None, seed=SEED):
-    """A challenger bundle: the champion's preprocessing and health monitor kept, its LightGBM
+    """A challenger bundle: the champion's preprocessing kept, its LightGBM
     fold models refit on `train` (engines grouped into folds), its 90% band recalibrated on their out-of-fold
-    errors, and its fault fingerprint refit on old and new engines. The CNN-GRU is not retrained, so the challenger
+    errors, its health monitor and fault fingerprint refit on old and new engines. The CNN-GRU is not retrained, so the challenger
     serves LightGBM only (w = 1). The kept preprocessing and the
     tuned LightGBM settings were fitted on the champion's whole fleet, including any guard engines held out later: they
     are unsupervised or hyperparameters, so this flatters the guard comparison only slightly."""
@@ -65,7 +66,9 @@ def retrain(champion, train, fit_lgb, params=None, seed=SEED):
     order = np.random.default_rng(seed).permutation(np.unique(units))
     fold_of = dict(zip(order, np.arange(len(order)) % N_FOLDS))
     folds = np.array([fold_of[u] for u in units])
-    oof, models = np.zeros(len(y)), []
+    oof, models, monitors = np.zeros(len(y)), [], []
+    D = F[[f"dev_{s}" for s in champion.prep.sensors]].to_numpy()
+    cycles = train["cycle"].to_numpy()
     for k in range(N_FOLDS):
         val = folds == k
         rest = np.unique(units[~val])
@@ -74,13 +77,18 @@ def retrain(champion, train, fit_lgb, params=None, seed=SEED):
         m = fit_lgb(F[fit], y[fit], F[stop], y[stop], params)
         oof[val] = np.clip(m.predict(F[val]), 0, RUL_CAP)
         models.append(m)
+        # the health monitor too, from each engine's own early healthy cycles: no labels needed
+        monitors.append(HealthMonitor().fit(D[fit], cycles[fit]).calibrate(D[stop], cycles[stop]))
     challenger = copy.deepcopy(champion)
     challenger.lgb_models, challenger.w = models, 1.0
     challenger.conformal = MondrianConformal(ALPHA).fit(oof, y)
+    challenger.health_folds = monitors
+    rest = np.random.default_rng(seed + 99).choice(np.unique(units), max(8, round(0.12 * len(np.unique(units)))), replace=False)
+    inner = np.isin(units, rest)
+    challenger.health = HealthMonitor().fit(D[~inner], cycles[~inner]).calibrate(D[inner], cycles[inner])
     # the suspected fault on each work order: refit on the end-of-life deviations of every training engine, old and
     # new, so a new fault mode gets its own name; the old fleet's single direction tells which cluster is which
     end = train.groupby("unit").cumcount(ascending=False).to_numpy() == 0
-    D = F[[f"dev_{s}" for s in champion.prep.sensors]].to_numpy()
     old = champion.fault  # its HPC direction names the clusters, so HPC and Fan never swap on a later retrain
     names = list(map(str, old.names_))
     reference = dict(zip(old.sensors, old.centroids_[names.index("HPC")])) if "HPC" in names else None
