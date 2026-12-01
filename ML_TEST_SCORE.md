@@ -32,7 +32,7 @@ automated testing and monitoring. The gaps are listed at the end; they are the n
 | Model quality is sufficient on important data slices | 1 | error and band coverage by remaining life, operating regime and history length (`analysis.py → breakdown`) |
 | The model is tested for considerations of inclusion | 0 | not applicable to engines as such, and not assessed beyond the slices above |
 
-## ML infrastructure — 7.0
+## ML infrastructure — 6.5
 
 | Test | Score | Evidence |
 |---|---|---|
@@ -41,10 +41,10 @@ automated testing and monitoring. The gaps are listed at the end; they are the n
 | The ML pipeline is integration tested | 1 | `run_all.py` runs the pipeline, then tests what it produced (registry, serving bundles, API, dashboard, edge pack) |
 | Model quality is validated before serving | 1 | challenger gate on held-out engines of both fleets before any promotion (`drift_demo`) |
 | The model is debuggable | 1 | per-work-order RUL drivers (tree contributions), T² per-sensor contributions, every run in MLflow |
-| Models are canaried before serving | 1 | a challenger scores live readings in shadow beside the champion (`/fleets/{fleet}/shadow`, `test_challenger_scores_in_shadow_before_promotion`); after promotion a canary check on the next failures rolls back automatically |
+| Models are canaried before serving | 0.5 | gap: the canary on the next failures is simulated (their labels are scored at once); a challenger scores live readings in shadow beside the champion (`/fleets/{fleet}/shadow`, `test_challenger_scores_in_shadow_before_promotion`); after promotion a canary check on the next failures rolls back automatically |
 | Serving models can be rolled back | 1 | registry alias rollback, a release drill on every run, the API follows it: `test_served_model_follows_promotion_and_rollback` |
 
-## Monitoring — 7.0
+## Monitoring — 6.5
 
 | Test | Score | Evidence |
 |---|---|---|
@@ -54,7 +54,7 @@ automated testing and monitoring. The gaps are listed at the end; they are the n
 | Models are not too stale | 1 | `registry.model_age`: a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion, in `/health`, `/fleets/{fleet}/model-age` and the dashboard (`test_model_age_flags_a_champion_due_for_revalidation`); drift trigger and watch-folder retraining |
 | Models are numerically stable | 1 | outputs clipped to [0, 125]; a non-finite output is never acted on and goes to a human as a model outage (E3): `test_a_non_finite_model_output_is_never_acted_on` |
 | Computing performance has not regressed | 1 | `test_streaming_latency_stays_within_budget` on every run (about 0.1 s per streamed reading on a laptop) |
-| Prediction quality has not regressed | 1 | realised error ratio in the retrain trigger, canary check with automatic rollback |
+| Prediction quality has not regressed | 0.5 | realised error ratio in the retrain trigger, canary check with automatic rollback; gap: no live alert on a fall in prediction quality before the failures arrive (the label-free estimate reads 6–30% low under a new fault mode) |
 
 ## Next steps (the gaps above)
 
