@@ -306,7 +306,7 @@ def main():
             f"{own[0]['calibration']['band_coverage']:.0%} -> kept")
 
         # 7 ------------------------------------------------------------------------------------------------
-        step(7, "Bad release: a broken bundle is forced live and rolled back automatically", args.pace)
+        step(7, "Bad release: a broken bundle is forced live; the service rolls it back by itself", args.pace)
         broken = release.drills(challenger)["all feature columns shifted by one"]  # a stale-schema release
         broken_path = scratch / "FD001_broken.pkl"
         broken.save(broken_path)
