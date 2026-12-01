@@ -573,3 +573,19 @@ def test_a_critical_closed_as_no_fault_found_comes_back_if_the_engine_keeps_fail
             break
     assert closed_at is not None and reraised is not None  # it ran to failure: it must have come back
     assert reraised <= min(lo_then / 2, max(lo_then - 10, 0)) or reraised <= 0
+
+
+def test_a_second_no_fault_found_is_raised_again_too(client):
+    """-R closed as no fault found as well: the engine keeps failing, so it comes back once more as -R2, and the open
+    order stays the one carried forward."""
+    train, _ = load_subset(DATA, "FD001")
+    history = rows(train[train["unit"] == 1])  # recorded all the way to its failure
+    closed = []
+    for reading in history:
+        wo = client.post("/fleets/FD001/engines/1/readings", json=reading).json()["work_order"]
+        if wo and wo["severity"] == "CRITICAL" and wo["wo_id"] not in closed and len(closed) < 2:
+            client.post(f"/work-orders/{wo['wo_id']}/close",
+                        json={"technician": "t", "finding": "borescope clean", "outcome": "no_fault_found"})
+            closed.append(wo["wo_id"])
+    assert closed == ["WO-FD001-001-L1", "WO-FD001-001-L1-R"]
+    assert wo["wo_id"] == "WO-FD001-001-L1-R2" and wo["status"] == "open"

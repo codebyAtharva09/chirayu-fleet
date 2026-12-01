@@ -95,7 +95,7 @@ _live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state"
 _live_orders = {}  # wo_id -> work order raised from the stream
 _events = deque(maxlen=500)  # recent work-order events, newest last
 _store_lock = threading.RLock()  # read-modify-write of the closure / acknowledgement / approval files
-_pushed = set()  # (event, wo_id, detail) already pushed: overdue orders and overdue approvals are pushed once each
+_pushed = set()  # (event, wo_id, detail) already pushed: once each per process (a restart may push one again)
 _db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
 
 
@@ -229,8 +229,9 @@ REOPEN_SUFFIXES = ("", "-R", "-R2", "-R3", "-R4")
 
 def reraise(nff, order, state):
     """After a no-fault-found closure (or a rejected approval) the order stays muted, unless the engine gets worse:
-    a higher severity, or (for a CRITICAL closed as no fault found) a cautious failure estimate that has since fallen
-    to half of what it was at the closure, or to the deadline. An engine is never silenced for the rest of its life."""
+    a higher severity, or a cautious failure estimate that has since fallen to half of what it was at the closure and at
+    least 10 cycles lower, or to zero. An engine is never silenced for the rest of its life (up to four re-raises per life;
+    a fifth no-fault-found closure is final and stays in the closure record)."""
     if LEVELS.index(order["severity"]) > LEVELS.index(nff["severity"]):
         return True
     band, lo_then = state.get("rul_interval_90"), nff.get("rul_lower_at_closure")
@@ -395,7 +396,7 @@ def health():
             "served_models": {s: m.version for s, (m, _) in _served.items()}, "service_code_version": CODE_VERSION,
             "model_age": ages, "stale_models": sorted(s for s, a in ages.items() if a and a["stale"]),
             "live_engines": len(_live), "live_work_orders": len(_live_orders),
-            "auth_required": bool(os.environ.get("TELIPORT_API_KEY")), "pid": os.getpid()}
+            "auth_required": bool(os.environ.get("TELIPORT_API_KEY")), "instance": os.environ.get("TELIPORT_INSTANCE", "")}
 
 
 def model_age(subset):
@@ -584,7 +585,7 @@ def _stream_reading(subset, unit, reading):
     order = live_order(subset, unit, engine["life"], state, version)
     if not order:  # the current call raises nothing, but an order of this life may still be open: it stays open
         base = f"WO-{subset}-{unit:03d}-L{engine['life']}"
-        prior = _live_orders.get(base + "-R") or _live_orders.get(base)
+        prior = next((_live_orders[base + s] for s in reversed(REOPEN_SUFFIXES) if base + s in _live_orders), None)
         if prior and prior["wo_id"] not in closures():
             order = {**prior, "registry_version": version, "history": [], "rul_estimate": state["rul_estimate"]}
     if order and order["wo_id"] in closures():  # closed as no fault found: muted, kept as it was closed

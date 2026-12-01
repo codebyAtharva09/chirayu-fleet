@@ -157,7 +157,7 @@ Other release safeguards:
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine downloads NASA's
   data, runs the 30 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
-  LightGBM test RMSE 11.04. The other 45 tests need the trained models and run locally after `run_all.py` (all 75
+  LightGBM test RMSE 11.04. The other 46 tests need the trained models and run locally after `run_all.py` (all 76
   pass). Dependabot reports new package versions weekly.
 - **Label delay:** before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
@@ -208,7 +208,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 75 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 76 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; `docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip`, then `docker run -p 8000:8000 chirayu-fleet` for the API |
 
 ## What runs

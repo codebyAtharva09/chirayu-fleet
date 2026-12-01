@@ -218,7 +218,7 @@ def main():
         if "timings_seconds" in d:
             ts = d["timings_seconds"]
             lines.append(f"  Trigger to new champion in {ts['trigger_to_new_champion']:.0f} s (retraining included); a "
-                         f"bad release rolled back {ts['bad_release_to_rollback']:.1f} s after it went live.")
+                         f"bad release rolled back {ts['bad_release_to_rollback']:.1f} s after it went live (the demo's lighter model; the served bundle's numbers follow).")
     if all("alarm_management" in S[s] for s in SUBSETS):
         lines += ["", "## Alarm management (ISA-18.2 terms; full-life replay of every training machine)", "",
                   "| | " + " | ".join(SUBSETS) + " |", "|---|" + "---|" * len(SUBSETS)]

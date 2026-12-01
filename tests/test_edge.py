@@ -34,8 +34,9 @@ def test_edge_pack_matches_the_deployed_model(fleet, tmp_path):
 def test_the_edge_pack_decides_like_the_server():
     """Recorded by edge/export.py: the edge pack's level equals the server's on (almost) every test cycle."""
     import json
-    for pack in sorted((ROOT / "edge").glob("pack_FD00*")):
-        path = pack / "verification.json"
-        if path.exists():
-            v = json.loads(path.read_text())
-            assert v["same_level"] >= 0.99 and v["critical_call_differs"] <= 0.005 and v["max_abs_edge_minus_lightgbm"] < 1e-6
+    files = [p / "verification.json" for p in sorted((ROOT / "edge").glob("pack_FD00*")) if (p / "verification.json").exists()]
+    if not files:
+        pytest.skip("run edge/export.py first (the packs are built by run_all.py, not kept in git)")
+    for path in files:
+        v = json.loads(path.read_text())
+        assert v["same_level"] >= 0.99 and v["critical_call_differs"] <= 0.005 and v["max_abs_edge_minus_lightgbm"] < 1e-6, path

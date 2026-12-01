@@ -41,7 +41,7 @@ Generated from the pipeline run of 2026-11-30T13:06:40 (MLflow run `ae8e48668473
 - **The same loop on the served bundle** (`served_retrain.py`, through the API): fleet-FD001 retrained on FD001 + FD003 cut held-out FD003 RMSE 17.0 → 8.4 and was promoted with open orders carried over; near-failure FD003 test engines with a CRITICAL lower edge went 4 → 14 of 14; gross release defects were blocked by the release check before promotion, and one forced past it was rolled back in 7 s.
   Drift by two tests: PSI > 0.2 on 44% of features, Wasserstein distance > 0.1 reference spreads on 63%; the RUL predictions themselves shifted (PSI 0.12). PSI's 0.2 cut-off is an industry convention, hence the second test.
   Label delay: a new engine's error is known only when it fails (median 218 cycles later). A model of the champion's own error, trained on reference engines it never saw, estimated its RMSE on the new engines as they arrived at 10.8–11.9 by batch, against 10.5 on its own fleet; the realised RMSE, known only after the failures, was 11.8–15.9. The estimate under-reads the new fault mode, which is concept drift an error model cannot see from inputs; that is why the trigger acts on input drift and realised error, and the estimate is shown only as an early hint.
-  Trigger to new champion in 2 s (retraining included); a bad release rolled back 0.4 s after it went live.
+  Trigger to new champion in 2 s (retraining included); a bad release rolled back 0.4 s after it went live (the demo's lighter model; the served bundle's numbers follow).
 
 ## Alarm management (ISA-18.2 terms; full-life replay of every training machine)
 
