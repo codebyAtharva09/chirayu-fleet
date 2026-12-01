@@ -81,8 +81,9 @@ def retrain(champion, train, fit_lgb, params=None, seed=SEED):
     # new, so a new fault mode gets its own name; the old fleet's single direction tells which cluster is which
     end = train.groupby("unit").cumcount(ascending=False).to_numpy() == 0
     D = F[[f"dev_{s}" for s in champion.prep.sensors]].to_numpy()
-    old = champion.fault
-    reference = dict(zip(old.sensors, old.centroids_[0])) if old.n_modes_ == 1 else None
+    old = champion.fault  # its HPC direction names the clusters, so HPC and Fan never swap on a later retrain
+    names = list(map(str, old.names_))
+    reference = dict(zip(old.sensors, old.centroids_[names.index("HPC")])) if "HPC" in names else None
     challenger.fault = FaultModeFingerprint().fit(D[end], champion.prep.sensors, reference)
     return challenger, float(np.sqrt(np.mean((oof - y) ** 2)))
 
@@ -162,9 +163,11 @@ def calibration_check(new, old, engines, nominal=NOMINAL_COVERAGE, drop=COVERAGE
 
 
 def label_free_check(new, old, engines, critical=20, near=NEAR_FAILURE, limit=MAX_CRITICAL_DISAGREEMENT):
-    """Agreement of a new release with the one it replaces on known-good engines, from readings alone (no failure
-    labels): every estimate finite, and the same side of the CRITICAL threshold (estimate at or below `critical`) on
-    all but `limit` of the cycles where the old release puts the engine within `near` cycles of failure."""
+    """Agreement of a new release's RUL estimates with the old release's on known-good engines, from readings alone (no
+    failure labels): every estimate finite, and the same side of the CRITICAL threshold on the point estimate on all but
+    `limit` of the cycles where the old release puts the engine within `near` cycles of failure. It checks the model,
+    not the band (the agent's rule uses the band's lower edge): the band is checked by calibration_check, because a
+    genuine retrain recalibrates the band and lower-edge agreement cannot tell it from a defect."""
     a, b = served_predictions(new, engines), served_predictions(old, engines)
     finite = bool(np.isfinite(a).all())
     close = b[:, 0] <= near

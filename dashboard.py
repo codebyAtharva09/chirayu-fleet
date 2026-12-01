@@ -177,7 +177,7 @@ with console_tab:
             st.subheader("Human review queue")
             st.caption("E0 untrusted data · E1 health alarm contradicts the RUL model · E2 band too wide for an "
                        "automatic call · E3 model unavailable · OD open past its deadline · RV engine now reads "
-                       "healthier than its open order")
+                       "healthier than its open order · AP uncertain call undecided for 5 cycles")
             queue_df = pd.DataFrame(reviews)
             queue_df["suspect sensors"] = queue_df.get("suspect_sensors", pd.Series([[]] * len(queue_df))).map(
                 lambda s: ", ".join(s) if isinstance(s, list) else "")

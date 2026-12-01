@@ -118,3 +118,17 @@ def test_deadlines_never_start_overdue_and_only_a_hard_deadline_can_be_missed():
     assert agent.export()[0]["required_by_cycle"] == 131
     step(agent, 134, unit=1, rul_hat=14, rul_lo=10, rul_hi=20)   # still in service past the deadline: overdue
     assert agent.export()[0]["overdue_by"] == 3
+
+
+def test_fault_names_stay_put_when_the_fingerprint_is_refit():
+    """A refit anchored on the old fingerprint's HPC direction never swaps the names, whatever KMeans numbers first."""
+    import numpy as np
+    from pm.fault_modes import FaultModeFingerprint
+    rng = np.random.default_rng(0)
+    sensors = [f"s{i}" for i in (2, 3, 4, 7, 11, 12, 15)]
+    hpc, fan = np.array([1, 1, 1, -1, 1, -1, 1.0]), np.array([1, -1, 1, 1, -1, 1, 1.0])
+    D = np.vstack([hpc + 0.05 * rng.standard_normal((40, 7)), fan + 0.05 * rng.standard_normal((40, 7))])
+    first = FaultModeFingerprint().fit(D, sensors, dict(zip(sensors, hpc)))
+    names = list(map(str, first.names_))
+    again = FaultModeFingerprint().fit(D[::-1], sensors, dict(zip(first.sensors, first.centroids_[names.index("HPC")])))
+    assert (first.predict(D) == again.predict(D)).all() and first.predict(hpc[None])[0] == "HPC"

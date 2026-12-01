@@ -529,3 +529,26 @@ def test_an_order_whose_engine_recovers_goes_to_a_person(client):
     rv = [r for r in client.get("/live/reviews").json() if r["code"] == "RV"]
     assert rv and rv[0]["unit"] == unit and state["work_order"]["wo_id"] in rv[0]["reason"]
     assert client.get(f"/work-orders/{state['work_order']['wo_id']}").json()["status"] == "open"
+
+
+def test_a_new_life_after_repair_starts_at_cycle_one(client):
+    """Engine age is a model input: after a repair the next life must start at cycle 1, never continue a counter."""
+    engine, crit = critical_engine()
+    unit, history = int(crit["unit"]), rows(engine)
+    for reading in history:
+        wo = client.post(f"/fleets/FD001/engines/{unit}/readings", json=reading).json()["work_order"]
+    client.post(f"/work-orders/{wo['wo_id']}/close", json={"technician": "t", "finding": "f", "outcome": "repaired"})
+    assert client.post(f"/fleets/FD001/engines/{unit}/readings", json={**history[0], "cycle": 250}).status_code == 409
+    assert client.post(f"/fleets/FD001/engines/{unit}/readings", json=history[0]).json()["life"] == 2
+
+
+def test_an_undecided_approval_is_escalated(client, monkeypatch):
+    import api
+    order = {"wo_id": "WO-FD001-555-L1", "unit": 555, "fleet": "FD001", "life": 1, "severity": "CRITICAL",
+             "approval_required": "E2 interval too wide for an automatic call (cycle 100)"}
+    monkeypatch.setitem(api._live_orders, order["wo_id"], order)
+    monkeypatch.setitem(api._live, ("FD001", 555), {"life": 1, "stream": None, "state": {"cycle": 103, "level": "CRITICAL"}})
+    assert not [r for r in client.get("/live/reviews").json() if r["code"] == "AP"]
+    api._live[("FD001", 555)]["state"]["cycle"] = 100 + api.APPROVAL_SLA_CYCLES
+    ap = [r for r in client.get("/live/reviews").json() if r["code"] == "AP"]
+    assert ap and order["wo_id"] in ap[0]["reason"]

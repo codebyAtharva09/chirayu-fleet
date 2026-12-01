@@ -195,7 +195,7 @@ def main():
                          f"{g['FD003_held_out']['challenger']:.1f} and was promoted with open orders carried over; "
                          f"near-failure FD003 test engines with a CRITICAL lower edge went "
                          f"{ct['champion']['near_failure_flagged_critical']} → {ct['in_service']['near_failure_flagged_critical']} "
-                         f"of {ct['in_service']['near_failure']}; gross release defects were blocked by a label-free check "
+                         f"of {ct['in_service']['near_failure']}; gross release defects were blocked by the release check "
                          f"before promotion, and one forced past it was rolled back in {dr['seconds_to_rollback']:.1f} s.")
         if "drift_tests" in d:
             dt = d["drift_tests"]

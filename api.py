@@ -47,6 +47,7 @@ CLOSURES = Path(os.environ.get("CMMS_STORE", ROOT / "cmms" / "closures.json"))
 MAX_UNIT = int(os.environ.get("TELIPORT_MAX_UNIT", 99_999))            # engine ids accepted on the stream
 MAX_LIVE_ENGINES = int(os.environ.get("TELIPORT_MAX_LIVE_ENGINES", 20_000))  # bounded memory per process
 MAX_CYCLES_PER_LIFE = int(os.environ.get("TELIPORT_MAX_CYCLES_PER_LIFE", 2_000))  # C-MAPSS lives end by ~550 cycles
+APPROVAL_SLA_CYCLES = int(os.environ.get("TELIPORT_APPROVAL_SLA", 5))  # an undecided uncertain call is escalated after this
 
 def require_key(request: Request, x_api_key: str | None = Header(default=None)):
     """With TELIPORT_API_KEY set, every endpoint but /health and the API docs needs the X-API-Key header."""
@@ -536,6 +537,10 @@ def _stream_reading(subset, unit, reading):
         raise HTTPException(422, f"cycle {reading.cycle} is beyond one life ({MAX_CYCLES_PER_LIFE}); close the order and start a new life")
     engine = _live.setdefault((subset, unit), {"life": 1, "stream": None, "state": None})
     stream = engine["stream"]
+    if stream is None and engine["life"] > 1 and reading.cycle != 1:
+        # after a repair the engine's age restarts: engine age is a model input, so a cumulative counter would make a
+        # freshly overhauled engine look old (rebase the telematics counter to the start of the life)
+        raise HTTPException(409, f"engine {unit} starts life {engine['life']} after a repair: its first reading must be cycle 1")
     if stream and reading.cycle != stream.rows[-1]["cycle"] + 1:
         raise HTTPException(409, f"expected cycle {stream.rows[-1]['cycle'] + 1} for engine {unit}, got {reading.cycle}")
     if stream is None or stream.fleet is not fleet:  # new life, or a new champion: rebuild on the served model
@@ -621,6 +626,12 @@ def review_queue():
                                     f"{wo['overdue_by']} cycles late", "suspect_sensors": []})
         engine = _live.get((wo["fleet"], wo["unit"]))
         state = engine and engine["life"] == wo["life"] and engine["state"]
+        if wo["status"] == "awaiting approval" and state:
+            asked = int(wo["approval_required"].rsplit("cycle ", 1)[-1].rstrip(")")) if "cycle " in wo["approval_required"] else state["cycle"]
+            if state["cycle"] - asked >= APPROVAL_SLA_CYCLES:  # nobody decided: the engine keeps running, so escalate
+                queue.append({"fleet": wo["fleet"], "unit": wo["unit"], "life": wo["life"], "cycle": state["cycle"],
+                              "code": "AP", "reason": f"APPROVAL WAITING {wo['wo_id']} {wo['severity']}: asked at cycle {asked}, "
+                                                      f"{state['cycle'] - asked} cycles without a decision", "suspect_sensors": []})
         if (wo["status"] != "closed" and state and state.get("level") in LEVELS
                 and LEVELS.index(state["level"]) < LEVELS.index(wo["severity"])):
             # the engine now reads healthier than its open order: never closed by the model, a person confirms
