@@ -96,6 +96,14 @@ def retrain(champion, train, fit_lgb, params=None, seed=SEED):
     return challenger, float(np.sqrt(np.mean((oof - y) ** 2)))
 
 
+def attach_check_set(bundle, engines):
+    """Ship the release with its check set: engines with recorded histories it never trained on. The service reruns
+    the release check on them after any promotion (api.post_promotion_check), so a release forced past the pipeline's
+    checks is still caught. Copies of the bundle (the release drills) keep it."""
+    bundle.check_engines = engines.sort_values(["unit", "cycle"]).reset_index(drop=True)
+    return bundle
+
+
 def _columns(bundle, reorder, label):
     broken = copy.deepcopy(bundle)
     for m in broken.lgb_models:

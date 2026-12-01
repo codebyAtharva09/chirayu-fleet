@@ -95,6 +95,8 @@ _live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state"
 _live_orders = {}  # wo_id -> work order raised from the stream
 _events = deque(maxlen=500)  # recent work-order events, newest last
 _store_lock = threading.RLock()  # read-modify-write of the closure / acknowledgement / approval files
+_trusted = {}  # fleet -> versions that served without failing the post-promotion check
+_release_checks = deque(maxlen=100)  # the service's own post-promotion checks, newest last
 _pushed = set()  # (event, wo_id, detail) already pushed: once each per process (a restart may push one again)
 _db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
 
@@ -150,15 +152,47 @@ def challenger_model(subset):
 
 
 def fleet_model(subset):
-    """The fleet's champion from the registry, reloaded whenever the champion alias moves."""
+    """The fleet's champion from the registry, reloaded whenever the champion alias moves. A version this service
+    has not served before is checked against the one it replaces, in the background (post_promotion_check)."""
     check_fleet(subset)
     version = champion_version(subset)
     if version is None:
         raise HTTPException(404, f"no deployed model for {subset}; run the pipeline first")
-    if _served.get(subset, (None, None))[1] != version:
+    old = _served.get(subset, (None, None))
+    if old[1] != version:
         registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
         _served[subset] = registry.load_fleet(f"fleet-{subset}")
+        trusted = _trusted.setdefault(subset, set())
+        if old[0] is None or version in trusted:
+            trusted.add(version)  # the first model served, or one that already served cleanly: nothing to check
+        else:
+            threading.Thread(target=post_promotion_check, args=(subset, old[0], old[1], _served[subset][0], version),
+                             daemon=True).start()
     return _served[subset]
+
+
+def post_promotion_check(subset, old, old_version, new, new_version):
+    """The service's own guard after any promotion, forced or not. A release ships with its check set (engines with
+    recorded histories that it never trained on, release.attach_check_set); the service reruns the release check on
+    it (estimates agree with the previous champion's; band still covers) and, if it fails, rolls the champion back by
+    itself and pushes the event. A release without a check set is recorded as unchecked, never guessed."""
+    from pm import release
+    record = {"fleet": subset, "from": old_version, "to": new_version, "at": datetime.now().isoformat(timespec="seconds")}
+    engines = getattr(new, "check_engines", None)
+    if engines is None:
+        _release_checks.append({**record, "result": "unchecked: the release carries no check set"})
+        return
+    check = release.release_check(new, old, engines)
+    record = {**record, "result": "passed" if check["passed"] else "failed", **check}
+    if check["passed"]:
+        _trusted.setdefault(subset, set()).add(new_version)
+    else:
+        client = registry.setup("teliport-pm")
+        if registry.alias_version(client, f"fleet-{subset}", "champion") == new_version:
+            _, good = registry.rollback(client, f"fleet-{subset}", "the service's post-promotion check failed")
+            record["rolled_back_to"] = good
+            notify("model.rolled_back", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
+    _release_checks.append(record)
 
 
 def fleet_names():
@@ -628,6 +662,13 @@ def live_work_orders(status: str = "open"):
     """Work orders raised from the stream, newest first: the technicians' queue."""
     orders = [with_status(wo) for wo in reversed(list(_live_orders.copy().values()))]
     return [wo for wo in orders if wanted(wo, status)]
+
+
+@app.get("/fleets/{subset}/release-checks")
+def release_checks(subset: str):
+    """The service's own post-promotion checks for this fleet, newest first."""
+    check_fleet(subset)
+    return [r for r in reversed(_release_checks) if r["fleet"] == subset]
 
 
 @app.get("/fleets/{subset}/shadow")

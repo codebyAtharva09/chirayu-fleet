@@ -9,7 +9,7 @@
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-62%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-77%20passing-brightgreen)
 ![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
 ![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
@@ -132,13 +132,13 @@ retrained on FD001 + new FD003 engines, through the running API, in a scratch re
 | Step | Result |
 |---|---|
 | Drift on the served model's own features | PSI > 0.2 on 44%; error on the new engines ×1.49 its out-of-fold error |
-| Challenger bundle | LightGBM fold models refit in 13 s, 90% band recalibrated; the CNN-GRU is not retrained; health monitor and fault fingerprint refit on old + new engines (no labels needed); preprocessing kept |
+| Challenger bundle | LightGBM fold models refit in 12 s, 90% band recalibrated; the CNN-GRU is not retrained; health monitor and fault fingerprint refit on old + new engines (no labels needed); preprocessing kept |
 | Shadow | 2,601 live readings of 12 new engines beside the champion (the canary uses the other 13, so the two are independent); where their levels differed (441 readings, 12 engines) the challenger was closer to the truth 88% of the time (engine-level bootstrap 95% CI 70%–97%) |
 | Gate | FD003 held-out RMSE 17.0 → 8.4 (15.2–17.0 → 8.4–9.0 over the splits), band coverage 76% → 92%; FD001 guard on the same 20 unseen engines 9.9 → 9.3, "no worse" (paired bootstrap 95% CI -1.12 to 0.02) |
 | Release check, before promotion | on the registered artifact: the model's RUL estimate on the same side of the CRITICAL threshold as the old model's on all but 1.7% of near-failure cycles of known-good engines (limit 5%; 1.7%–2.9% over the splits; a seed-only retrain 0.7%), and the band holds the truth on 88% of the cycles of 20 engines with recorded failures it never trained on (engine-level 95% CI 81%–93%; minimum 85%; 86.7%–87.8% over the splits; engine sampling alone would hold a release like this one about 21% of the time, for review) |
 | Open orders | carried across the switch: never weakened, deadline never later, a `MODEL v1 -> v2` event in their history |
 | Canary (simulated: the next failures' labels are scored at once) | on 13 engines the shadow never saw: 8.5 vs 13.6; band coverage 90% (minimum: the target or the old model's, less 5 points; here 78%, because the old model covered only 83% on the new fleet) → kept |
-| Release drills | blocked before promotion in every split: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10); the 90% band at 0.9x its width; the 90% band at 0.75x its width; the 90% band at half its width. With 20 engines a coverage figure carries about ±6 points (engine-level 95% CI): a half-width band (63%) is caught robustly; bands at 0.75× and 0.9× fell below the line in every split but within that noise, so we do not count on catching them. Passes: one sensor's offset wrong (+1 standard deviation) (it moves 1.4% of calls and leaves the error unchanged, 8.2). A defect forced past the checks was rolled back 7 s after promotion |
+| Release drills | blocked before promotion in every split: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10); the 90% band at 0.9x its width; the 90% band at 0.75x its width; the 90% band at half its width. With 20 engines a coverage figure carries about ±6 points (engine-level 95% CI): a half-width band (63%) is caught robustly; bands at 0.75× and 0.9× fell below the line in every split but within that noise, so we do not count on catching them. Passes: one sensor's offset wrong (+1 standard deviation) (it moves 1.4% of calls and leaves the error unchanged, 8.2). A defect forced past the checks was rolled back by the service itself (no script involved) 7 s after promotion |
 | Fewer new failures | 10 engines: RMSE 12.0–12.7, 14/14 CRITICAL, 3/3 passed every check; 20 engines: RMSE 10.8–11.9, 14/14 CRITICAL, 3/3 passed every check; 30 engines: RMSE 11.2–11.5, 14/14 CRITICAL, 3/3 passed every check; 50 engines: RMSE 10.1, 14/14 CRITICAL, 1/1 passed every check (all 50: RMSE 9.7–10.5 over the splits). Every draw went through the same gate, release check and canary as the main run. The CRITICAL count is saturated; the RMSE shows what more failures buy |
 | Before the retrain | the old model calls 4 of 14 near-failure FD003 test engines CRITICAL and 11 HIGH or CRITICAL, against 0 of 59 engines far from failure; its health monitor (WATCH only: no order) alarms at some point on 34 of 44 engines 61–125 cycles from failure (mostly early warnings) and 10 of 15 beyond 125; after the retrain refits it, 30 and 9; still 0 HIGH or CRITICAL |
 | Suspected fault on the orders | the retrained fingerprint finds two modes and agrees with an independent fingerprint (fit only on the FD003 engines the challenger never trained on) on 41 of 41 near-failure FD003 test engines; the old one-mode fingerprint agreed on 18. Agreement, not accuracy: C-MAPSS has no fault label per engine |
@@ -163,6 +163,7 @@ Other release safeguards:
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
 - **Follows the registry:** the running API picks up a promotion or rollback within 5 seconds.
+- **Guards its own releases:** when the API first serves a new champion it reruns the release check in the background on the check set the release carries, and rolls the champion back by itself if it fails (`GET /fleets/{fleet}/release-checks`).
 
 ## Quick start
 
@@ -196,7 +197,7 @@ python demo.py --dashboard                                # the whole loop live,
 | Command | What it does |
 |---|---|
 | `python run_experiments.py --data ../data/CMAPSS` | the pipeline alone; `--quick` is an FD001 smoke test that never replaces the served models |
-| `python demo.py --dashboard` | the loop live in about 3 minutes, on scratch copies. Steps: work orders open and escalate; a sensor-bus failure goes to a human; technicians acknowledge and close; a new fleet makes the served model retrain, pass its gate and release check, and score in shadow before the running API switches to it; a broken release forced live is rolled back; a restart restores every engine |
+| `python demo.py --dashboard` | the loop live in about 3 minutes, on scratch copies. Steps: work orders open and escalate; a sensor-bus failure goes to a human; technicians acknowledge and close; a new fleet makes the served model retrain, pass its gate and release check, and score in shadow before the running API switches to it; a broken release forced live is rolled back by the service itself; a restart restores every engine |
 | `uvicorn api:app --port 8000` | maintenance API (docs at `/docs`): streaming readings, automatic work orders with a CMMS lifecycle, human review queue, shadow scoring; restart-safe (every reading and order is stored) |
 | `streamlit run dashboard.py` | technician console, live fleet replay, work orders, engine replay, model health, cost, registry |
 | `python fleet_sim.py --fleet FD001 --engines 5` | telematics simulator that streams engines to the API cycle by cycle |
@@ -208,7 +209,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 76 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 77 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; `docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip`, then `docker run -p 8000:8000 chirayu-fleet` for the API |
 
 ## What runs

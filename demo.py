@@ -260,6 +260,7 @@ def main():
         challenger, _ = release.retrain(champion, pd.concat([a_tr[~a_tr["unit"].isin(guard)], b_new], ignore_index=True),
                                         fit_lgb, tuned_params("FD001"), 42)
         timings["retrain of the served bundle (s)"] = time.perf_counter() - t0
+        release.attach_check_set(challenger, a_guard)  # the service reruns the release check on it after any promotion
         path = scratch / "FD001_retrained.pkl"
         challenger.save(path)
         with mlflow.start_run(run_name="demo: fleet-FD001 retrained on FD001 + FD003"), contextlib.redirect_stderr(io.StringIO()):
@@ -294,28 +295,44 @@ def main():
         timings["promotion -> API serving it (s)"] = wait_for_champion(api, "FD001", new)
         say(f"fleet-FD001 v{before} -> v{new}: the running API switched in {timings['promotion -> API serving it (s)']:.1f} s; "
             "open work orders are carried over, never weakened")
+        api.post(f"/fleets/FD001/engines/{u}/readings", readings(b_tr.assign(rul=0), u)[len(new_rows)])  # served by v{new}
+        for _ in range(240):  # the service checks every version it has not served before, on the release's check set
+            own = [r for r in api.get("/fleets/FD001/release-checks") if r["to"] == new]
+            if own:
+                break
+            time.sleep(0.5)
+        expect(own and own[0]["result"] == "passed", f"the service's own check on v{new}: {own}")
+        say(f"the service's own check on v{new}: estimates agree on {1 - own[0]['critical_call_disagreement']:.0%}, band covers "
+            f"{own[0]['calibration']['band_coverage']:.0%} -> kept")
 
         # 7 ------------------------------------------------------------------------------------------------
         step(7, "Bad release: a broken bundle is forced live and rolled back automatically", args.pace)
-        broken = release.drills(challenger)["the two most important feature columns swapped"]
+        broken = release.drills(challenger)["all feature columns shifted by one"]  # a stale-schema release
         broken_path = scratch / "FD001_broken.pkl"
         broken.save(broken_path)
         with mlflow.start_run(run_name="demo: release drill"), contextlib.redirect_stderr(io.StringIO()):
-            bad = registry.register_bundle(broken_path, "fleet-FD001", {"role": "release drill", "defect": "columns swapped"})
+            bad = registry.register_bundle(broken_path, "fleet-FD001", {"role": "release drill", "defect": "columns shifted"})
         registry.promote(client, "fleet-FD001", bad)  # an operator bypasses the release check
         timings["broken release -> API serving it (s)"] = wait_for_champion(api, "FD001", bad)  # it really goes live
         t_bad = time.perf_counter()
-        with contextlib.redirect_stderr(io.StringIO()):
-            live, _ = registry.load_fleet("fleet-FD001")
-        after = release.release_check(live, challenger, a_guard)
-        expect(not after["passed"], f"the broken release passed the check: {after}")
-        registry.rollback(client, "fleet-FD001", "release check failed after promotion")
-        timings["bad release -> rolled back (s)"] = time.perf_counter() - t_bad
+        # nothing here checks or rolls back: the next reading makes the service load v{bad}, and the service itself
+        # reruns the release check on the release's check set and rolls it back
+        api.post(f"/fleets/FD001/engines/{u}/readings", readings(b_tr.assign(rul=0), u)[len(new_rows) + 1])
+        check = None
+        for _ in range(240):
+            done = [r for r in api.get("/fleets/FD001/release-checks") if r["to"] == bad]
+            if done:
+                check = done[0]
+                break
+            time.sleep(0.5)
+        expect(check is not None and check["result"] == "failed" and check.get("rolled_back_to") == new,
+               f"the service did not roll the broken release back: {check}")
+        timings["bad release -> rolled back by the service (s)"] = time.perf_counter() - t_bad
         timings["rollback -> API serving the good one (s)"] = wait_for_champion(api, "FD001", new)
-        say(f"v{bad} (two feature columns swapped) forced live, served by the API after "
-            f"{timings['broken release -> API serving it (s)']:.1f} s: the release check fails (estimates agree on only "
-            f"{1 - after['critical_call_disagreement']:.0%}) -> rolled back in {timings['bad release -> rolled back (s)']:.1f} s; "
-            f"the API serves v{new} again {timings['bad release -> rolled back (s)'] + timings['rollback -> API serving the good one (s)']:.0f} s "
+        say(f"v{bad} (feature columns shifted: a stale-schema bug) forced live, served after "
+            f"{timings['broken release -> API serving it (s)']:.1f} s. The service reran the release check itself: estimates "
+            f"agree on only {1 - check['critical_call_disagreement']:.0%} -> it rolled v{bad} back on its own; the API serves "
+            f"v{new} again {timings['bad release -> rolled back by the service (s)'] + timings['rollback -> API serving the good one (s)']:.0f} s "
             "after the bad release went live")
 
         # 8 ------------------------------------------------------------------------------------------------

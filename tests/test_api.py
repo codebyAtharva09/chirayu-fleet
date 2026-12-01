@@ -589,3 +589,42 @@ def test_a_second_no_fault_found_is_raised_again_too(client):
             closed.append(wo["wo_id"])
     assert closed == ["WO-FD001-001-L1", "WO-FD001-001-L1-R"]
     assert wo["wo_id"] == "WO-FD001-001-L1-R2" and wo["status"] == "open"
+
+
+def test_the_service_rolls_back_a_forced_release_by_itself(tmp_path, monkeypatch):
+    """No script checks or rolls back: once the API serves a newly promoted version, it reruns the release check on the
+    release's own check set and rolls a broken release back by itself; a release without a check set is recorded."""
+    import mlflow
+    from fastapi.testclient import TestClient
+    import api
+    from pm import registry, release
+    from pm.serving import FleetModel
+    monkeypatch.setattr(registry, "STORE", tmp_path / "mlops")
+    monkeypatch.setattr(api, "CLOSURES", tmp_path / "closures.json")
+    for cache in ("_served", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db", "_trusted"):
+        monkeypatch.setattr(api, cache, {})
+    monkeypatch.setattr(api, "_release_checks", deque(maxlen=100))
+    monkeypatch.setattr(api, "ALIAS_TTL", 0.0)
+    _, test = load_subset(DATA, "FD001")
+    check_set = test[test["unit"].isin(sorted(test["unit"].unique())[:20])]
+    good = FleetModel.load(ROOT / "serving" / "FD001.pkl")
+    broken = release.attach_check_set(release.misaligned(good), check_set)
+    broken.save(tmp_path / "broken.pkl")
+    client = registry.setup("teliport-pm")
+    with mlflow.start_run():
+        v1 = registry.register_bundle(ROOT / "serving" / "FD001.pkl", "fleet-FD001", {})
+        v2 = registry.register_bundle(tmp_path / "broken.pkl", "fleet-FD001", {})
+        registry.promote(client, "fleet-FD001", v1)
+    http = TestClient(api.app)
+    first = rows(test[test["unit"] == 1])
+    http.post("/fleets/FD001/engines/1/readings", json=first[0])  # the service serves v1
+    registry.promote(client, "fleet-FD001", v2)  # forced, past every pipeline check
+    http.post("/fleets/FD001/engines/1/readings", json=first[1])  # the service loads v2 and starts its own check
+    for _ in range(240):
+        done = [r for r in http.get("/fleets/FD001/release-checks").json() if r["to"] == v2]
+        if done:
+            break
+        time.sleep(0.5)
+    assert done and done[0]["result"] == "failed" and done[0]["rolled_back_to"] == v1
+    assert registry.alias_version(client, "fleet-FD001", "champion") == v1
+    assert any(e["event"] == "model.rolled_back" for e in http.get("/notifications").json())

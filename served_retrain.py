@@ -103,14 +103,15 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
     logging.getLogger("mlflow").setLevel(logging.ERROR)
     saved = {"store": registry.STORE, "closures": api.CLOSURES, "ttl": api.ALIAS_TTL,
              "caches": {c: getattr(api, c) for c in ("_served", "_shadow", "_live", "_live_orders", "_aliases",
-                                                     "_fleets", "_clients", "_db") if hasattr(api, c)},
+                                                     "_fleets", "_clients", "_db", "_trusted") if hasattr(api, c)},
              "uri": mlflow.get_tracking_uri()}
     registry.STORE = scratch / "mlops"
     api.CLOSURES = scratch / "cmms" / "closures.json"
     api.ALIAS_TTL = 0.0  # production re-reads the alias every 5 s; here at once
-    for cache in ("_served", "_shadow", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db"):
+    for cache in ("_served", "_shadow", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db", "_trusted"):
         if hasattr(api, cache):
             setattr(api, cache, {})
+    api._release_checks.clear()  # the service's own post-promotion checks: this run's only
     quiet = contextlib.redirect_stderr(io.StringIO())
     try:
         results = json.loads((ROOT / "artifacts" / "results.json").read_text())
@@ -153,6 +154,7 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         train = pd.concat([a_tr[~a_tr["unit"].isin(guard)], b_new], ignore_index=True)
         challenger, chal_oof = release.retrain(champion, train, fit_lgb, tuned_params("FD001"), seed)
         challenger.version = f"{champion.version}-retrained-FD001+FD003"
+        release.attach_check_set(challenger, a_guard)  # the service reruns the release check on it after any promotion
         t_retrain = time.perf_counter() - t0
         path = scratch / "FD001_challenger.pkl"
         challenger.save(path)
@@ -288,12 +290,21 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         registry.promote(client, "fleet-FD001", forced_v)  # an operator bypasses the release checks
         t_bad = time.perf_counter()
         served_bad = http.get("/health").json()["champion_versions"]["FD001"]
-        live, _ = registry.load_fleet("fleet-FD001")
-        after_check = release.release_check(live, serving, a_guard)  # the same engines as before promotion
-        if not after_check["passed"]:
-            registry.rollback(client, "fleet-FD001", "post-promotion release check failed")
+        # nothing in this script checks or rolls back: the next reading makes the service load the new champion, and
+        # the service itself reruns the release check on the release's check set and rolls it back
+        probe = rows(a_guard[a_guard["unit"] == guard[0]])
+        http.post("/fleets/FD001/engines/90001/readings", json=probe[0])
+        after_check = None
+        for _ in range(240):
+            done = [r for r in http.get("/fleets/FD001/release-checks").json() if r["to"] == forced_v]
+            if done:
+                after_check = done[0]
+                break
+            time.sleep(0.5)
+        assert after_check is not None, "the service never checked the forced release"
         t_back = time.perf_counter()
         served_after = http.get("/health").json()["champion_versions"]["FD001"]
+        service_checks = http.get("/fleets/FD001/release-checks").json()
 
         # 9 only now: NASA's test sets, last cycle; and the triage agent's own call on every test engine
         def test_view(model, test):
@@ -416,8 +427,10 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
             "orders_carried_across_switch": carried, "canary": canary,
             "release_drills": drill_table,
             "forced_drill": {"defect": forced_name, "api_served_bad_release": served_bad, "label_free_check": after_check,
-                             "rolled_back": not after_check["passed"], "api_served_after_rollback": served_after,
-                             "seconds_to_rollback": round(t_back - t_bad, 2)},
+                             "rolled_back": after_check["result"] == "failed" and after_check.get("rolled_back_to") is not None,
+                             "rolled_back_by": "the service itself (api.post_promotion_check)",
+                             "api_served_after_rollback": served_after, "seconds_to_rollback": round(t_back - t_bad, 2)},
+            "service_post_promotion_checks": service_checks,
             "test_confirmation_after_decision": confirmation,
             "seed_only_variation": seed_only,
             "suspected_fault_on_orders": fault_view,

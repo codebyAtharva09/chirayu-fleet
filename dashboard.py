@@ -449,7 +449,7 @@ with health_tab:
                     f"{ct['champion']['near_failure_flagged_critical']} → {ct['in_service']['near_failure_flagged_critical']} "
                     f"of {ct['in_service']['near_failure']}.\n\n"
                     f"**Release drills:** {sum(v['blocked_before_promotion'] for v in drills.values())} of {len(drills)} "
-                    f"defects blocked before promotion; a broken release forced live was rolled back in "
+                    f"defects blocked before promotion; a broken release forced live was rolled back by the service itself in "
                     f"{sr['forced_drill']['seconds_to_rollback']:.0f} s.\n\n"
                     f"**Orders name the new fault:** {sr['suspected_fault_on_orders']['in_service_agrees']} of "
                     f"{sr['suspected_fault_on_orders']['engines']} near-failure FD003 engines agree with an independent "
