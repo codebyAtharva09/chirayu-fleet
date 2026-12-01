@@ -60,7 +60,22 @@ def require_key(request: Request, x_api_key: str | None = Header(default=None)):
 @asynccontextmanager
 async def lifespan(app):
     restore()
+    stop = threading.Event()
+    threading.Thread(target=watch_releases, args=(stop,), daemon=True).start()
     yield
+    stop.set()
+
+
+def watch_releases(stop):
+    """Without any traffic, every fleet this service serves is re-read every ALIAS_TTL s, so a promotion is checked
+    (post_promotion_check) and, if broken, rolled back even while no reading arrives."""
+    while not stop.wait(ALIAS_TTL):
+        for subset in list(_served):
+            try:
+                fleet_model(subset)
+            except Exception as err:  # a registry hiccup must never stop the watch
+                _events.append({"event": "watch.failed", "at": datetime.now().isoformat(timespec="seconds"),
+                                "work_order": f"fleet-{subset}", "error": str(err)})
 
 
 app = FastAPI(title="Self-Healing Fleet maintenance API", dependencies=[Depends(require_key)], lifespan=lifespan,
@@ -94,6 +109,7 @@ _shadow = {}      # fleet -> (FleetModel, registry version) of the challenger sc
 _live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state": last assessment}
 _live_orders = {}  # wo_id -> work order raised from the stream
 _events = deque(maxlen=500)  # recent work-order events, newest last
+_model_lock = threading.Lock()  # one model reload (and one post-promotion check) per new version
 _store_lock = threading.RLock()  # read-modify-write of the closure / acknowledgement / approval files
 _trusted = {}  # fleet -> versions that served without failing the post-promotion check
 _release_checks = deque(maxlen=100)  # the service's own post-promotion checks, newest last
@@ -158,16 +174,18 @@ def fleet_model(subset):
     version = champion_version(subset)
     if version is None:
         raise HTTPException(404, f"no deployed model for {subset}; run the pipeline first")
-    old = _served.get(subset, (None, None))
-    if old[1] != version:
-        registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
-        _served[subset] = registry.load_fleet(f"fleet-{subset}")
-        trusted = _trusted.setdefault(subset, set())
-        if old[0] is None or version in trusted:
-            trusted.add(version)  # the first model served, or one that already served cleanly: nothing to check
-        else:
-            threading.Thread(target=post_promotion_check, args=(subset, old[0], old[1], _served[subset][0], version),
-                             daemon=True).start()
+    if _served.get(subset, (None, None))[1] != version:
+        with _model_lock:  # a reading and the release watch may both see the new version: load and check it once
+            old = _served.get(subset, (None, None))
+            if old[1] != version:
+                registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
+                _served[subset] = registry.load_fleet(f"fleet-{subset}")
+                trusted = _trusted.setdefault(subset, set())
+                if old[0] is None or version in trusted:
+                    trusted.add(version)  # the first model served, or one that already served cleanly: nothing to check
+                else:
+                    threading.Thread(target=post_promotion_check,
+                                     args=(subset, old[0], old[1], _served[subset][0], version), daemon=True).start()
     return _served[subset]
 
 
@@ -175,12 +193,18 @@ def post_promotion_check(subset, old, old_version, new, new_version):
     """The service's own guard after any promotion, forced or not. A release ships with its check set (engines with
     recorded histories that it never trained on, release.attach_check_set); the service reruns the release check on
     it (estimates agree with the previous champion's; band still covers) and, if it fails, rolls the champion back by
-    itself and pushes the event. A release without a check set is recorded as unchecked, never guessed."""
+    itself and pushes the event. A release without a check set is checked on the one the replaced release carries;
+    with neither, it is recorded as unchecked and pushed for a person to review, never guessed."""
     from pm import release
     record = {"fleet": subset, "from": old_version, "to": new_version, "at": datetime.now().isoformat(timespec="seconds")}
     engines = getattr(new, "check_engines", None)
     if engines is None:
-        _release_checks.append({**record, "result": "unchecked: the release carries no check set"})
+        engines = getattr(old, "check_engines", None)
+        record["check_set"] = "the replaced release's"
+    if engines is None:
+        record["result"] = "unchecked: neither release carries a check set"
+        _release_checks.append(record)
+        notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
         return
     check = release.release_check(new, old, engines)
     record = {**record, "result": "passed" if check["passed"] else "failed", **check}

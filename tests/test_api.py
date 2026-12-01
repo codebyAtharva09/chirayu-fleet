@@ -593,7 +593,7 @@ def test_a_second_no_fault_found_is_raised_again_too(client):
 
 def test_the_service_rolls_back_a_forced_release_by_itself(tmp_path, monkeypatch):
     """No script checks or rolls back: once the API serves a newly promoted version, it reruns the release check on the
-    release's own check set and rolls a broken release back by itself; a release without a check set is recorded."""
+    release's own check set and rolls a broken release back by itself."""
     import mlflow
     from fastapi.testclient import TestClient
     import api
@@ -628,3 +628,40 @@ def test_the_service_rolls_back_a_forced_release_by_itself(tmp_path, monkeypatch
     assert done and done[0]["result"] == "failed" and done[0]["rolled_back_to"] == v1
     assert registry.alias_version(client, "fleet-FD001", "champion") == v1
     assert any(e["event"] == "model.rolled_back" for e in http.get("/notifications").json())
+
+
+def test_the_service_checks_a_promotion_without_traffic(tmp_path, monkeypatch):
+    """No reading arrives after a forced promotion: the service's release watch still loads the new version, checks
+    it on the replaced release's check set (the forced one carries none) and rolls it back by itself."""
+    import mlflow
+    from fastapi.testclient import TestClient
+    import api
+    from pm import registry, release
+    from pm.serving import FleetModel
+    monkeypatch.setattr(registry, "STORE", tmp_path / "mlops")
+    monkeypatch.setattr(api, "CLOSURES", tmp_path / "closures.json")
+    for cache in ("_served", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db", "_trusted"):
+        monkeypatch.setattr(api, cache, {})
+    monkeypatch.setattr(api, "_release_checks", deque(maxlen=100))
+    monkeypatch.setattr(api, "ALIAS_TTL", 0.2)
+    _, test = load_subset(DATA, "FD001")
+    check_set = test[test["unit"].isin(sorted(test["unit"].unique())[:20])]
+    good = release.attach_check_set(FleetModel.load(ROOT / "serving" / "FD001.pkl"), check_set)
+    good.save(tmp_path / "good.pkl")
+    release.misaligned(FleetModel.load(ROOT / "serving" / "FD001.pkl")).save(tmp_path / "broken.pkl")
+    client = registry.setup("teliport-pm")
+    with mlflow.start_run():
+        v1 = registry.register_bundle(tmp_path / "good.pkl", "fleet-FD001", {})
+        v2 = registry.register_bundle(tmp_path / "broken.pkl", "fleet-FD001", {})
+        registry.promote(client, "fleet-FD001", v1)
+    with TestClient(api.app) as http:
+        http.post("/fleets/FD001/engines/1/readings", json=rows(test[test["unit"] == 1])[0])  # the service serves v1
+        registry.promote(client, "fleet-FD001", v2)  # forced; no reading follows
+        done = []
+        for _ in range(240):
+            done = [r for r in http.get("/fleets/FD001/release-checks").json() if r["to"] == v2]
+            if done:
+                break
+            time.sleep(0.5)
+    assert done and done[0]["result"] == "failed" and done[0]["check_set"] == "the replaced release's"
+    assert done[0]["rolled_back_to"] == v1 and registry.alias_version(client, "fleet-FD001", "champion") == v1
