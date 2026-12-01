@@ -7,6 +7,7 @@ an engine replay and model health (accuracy, calibration, false alarms, drift an
 import json
 import os
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -97,7 +98,8 @@ def paint(df, column):
 
 
 def call_api(path, body=None):
-    """GET (or POST with body) on the maintenance API; None when it is not running."""
+    """GET (or POST with body) on the maintenance API; None when it is not running. A refused action (4xx, e.g. an
+    order awaiting an engineer's approval) is shown to the user with the API's reason instead of failing silently."""
     headers = {"Content-Type": "application/json"}
     if os.environ.get("TELIPORT_API_KEY"):
         headers["X-API-Key"] = os.environ["TELIPORT_API_KEY"]
@@ -105,6 +107,14 @@ def call_api(path, body=None):
     try:
         with urllib.request.urlopen(urllib.request.Request(API + path, data, headers), timeout=3) as resp:
             return json.loads(resp.read())
+    except urllib.error.HTTPError as err:
+        if body is not None:  # an action the user asked for: say why it was refused
+            try:
+                reason = json.loads(err.read()).get("detail", err.reason)
+            except ValueError:
+                reason = err.reason
+            st.error(f"Refused ({err.code}): {reason}")
+        return None
     except (OSError, ValueError):
         return None
 
@@ -156,7 +166,8 @@ with console_tab:
                 "required by cycle": (f"{wo.get('required_by_cycle')} (overdue {wo['overdue_by']})" if wo.get("overdue_by")
                                       else wo.get("required_by_cycle")),
                 "RUL": wo["rul_estimate"],
-                "90% band": f"{wo['rul_interval_90'][0]:.0f}–{wo['rul_interval_90'][1]:.0f}",
+                "90% band": (f"{wo['rul_interval_90'][0]:.0f}–{wo['rul_interval_90'][1]:.0f}"
+                             if wo.get("rul_interval_90") and None not in wo["rul_interval_90"] else "model unavailable"),
                 "why": ", ".join(f"{s} {v:+.0f}" for s, v in wo.get("rul_drivers") or []),
                 "suspected fault": wo["suspected_fault"], "model": f"v{wo['registry_version']}"} for wo in queue]),
                 "severity"), hide_index=True)
@@ -182,15 +193,20 @@ with console_tab:
     open_ids = [wo["wo_id"] for wo in call_api("/live/work-orders") or []]
     actions = {"Close: repaired (engine serviced, starts a new life)": "repaired",
                "Close: no fault found (engine stays in service, order muted)": "no_fault_found",
-               "Acknowledge (take ownership, keep it open)": "acknowledge"}
+               "Acknowledge (take ownership, keep it open)": "acknowledge",
+               "Engineer: approve an uncertain call (E1/E2)": "approve",
+               "Engineer: reject an uncertain call (closed as no fault found)": "reject"}
     with st.form("act"):
         wo_id = st.selectbox("Work order", open_ids, placeholder="none open")
         action = st.radio("Action", list(actions))
-        technician = st.text_input("Technician")
+        technician = st.text_input("Technician or engineer")
         finding = st.text_input("Finding", placeholder="e.g. HPC blade erosion confirmed")
         if st.form_submit_button("Submit") and wo_id and technician:
             if actions[action] == "acknowledge":
                 done = call_api(f"/work-orders/{wo_id}/acknowledge", {"technician": technician, "note": finding})
+            elif actions[action] in ("approve", "reject"):
+                done = call_api(f"/work-orders/{wo_id}/approve", {"engineer": technician, "decision": actions[action],
+                                                                   "note": finding})
             elif finding:
                 done = call_api(f"/work-orders/{wo_id}/close", {"technician": technician, "finding": finding,
                                                                  "outcome": actions[action]})

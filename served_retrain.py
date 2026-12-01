@@ -360,6 +360,21 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
                           "early_critical_21_40": [x["early_critical_21_40"] for x in draws],
                           "passed_gate_check_canary": sum(x["gate"] and x["release_check"] and x["canary"] for x in draws),
                           "passed": {k: sum(x[k] for x in draws) for k in ("gate", "release_check", "canary")}})
+        # the suspected fault on the orders: on FD003 test engines within 60 cycles of failure, does the order name the
+        # fault the FD003 fleet's own fingerprint (fit on FD003 alone, in the main pipeline) names?
+        fd3 = FleetModel.load(ROOT / "serving" / "FD003.pkl")
+        fault_units = y_last.index[y_last <= 60]
+
+        def named(model, u):
+            eng = b_te[b_te["unit"] == u].drop(columns=["unit", "rul"])
+            return str(model.fault.predict(model.predict(eng)[2][-1:])[0])
+
+        ref_names = {int(u): named(fd3, u) for u in fault_units}
+        fault_view = {"engines": len(fault_units), "reference_says_fan": sum(v == "Fan" for v in ref_names.values()),
+                      "champion_modes": list(map(str, champion.fault.names_)),
+                      "in_service_modes": list(map(str, serving.fault.names_)),
+                      "champion_agrees": sum(named(champion, u) == ref_names[int(u)] for u in fault_units),
+                      "in_service_agrees": sum(named(serving, u) == ref_names[int(u)] for u in fault_units)}
         confirmation = {"FD003_test": {"champion": test_view(champion, b_te), "in_service": test_view(serving, b_te)},
                         "FD001_test": {"champion": test_view(champion, a_te), "in_service": test_view(serving, a_te)}}
         out = {
@@ -376,6 +391,7 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
                              "seconds_to_rollback": round(t_back - t_bad, 2)},
             "test_confirmation_after_decision": confirmation,
             "seed_only_variation": seed_only,
+            "suspected_fault_on_orders": fault_view,
             "before_retrain_other_routes": fallback,
             "learning_curve": curve,
         }

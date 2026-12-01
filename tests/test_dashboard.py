@@ -74,7 +74,7 @@ def test_technician_console_against_a_live_api(tmp_path, monkeypatch):
 
         assert by_label(at.metric, "Open work orders").value == "1"
         assert wo_id in by_label(at.selectbox, "Work order").options
-        by_label(at.text_input, "Technician").input("A. Sarde")
+        by_label(at.text_input, "Technician or engineer").input("A. Sarde")
         by_label(at.text_input, "Finding").input("HPC blade erosion confirmed")
         by_label(at.button, "Submit").click().run()  # the default action: close as repaired
         closed = json.loads(urllib.request.urlopen(f"{base}/work-orders/{wo_id}").read())

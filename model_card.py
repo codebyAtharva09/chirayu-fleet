@@ -151,9 +151,9 @@ def main():
         + late_text(S, SUBSETS) + safety_text(R) + ".",
         (f"- **Maintenance cost against the best fixed-interval schedule** (per fleet, chosen with hindsight): "
          + ", ".join(f"{v['saving_vs_best_fixed']:.0%} lower ({k}×)" for k, v in FC["cost_vs_best_fixed_interval"].items())
-         + ". A modelled scenario under an assumed failure cost, not a measured saving. Under stricter protocols the "
-         "saving is " + "{:.0%}–{:.0%}".format(min(v["saving_threshold_20_vs_best_fixed"] for v in FC["cost_threshold_chosen_out_of_sample"].values()),
-                                              max(v["saving_nested_vs_best_fixed"] for v in FC["cost_threshold_chosen_out_of_sample"].values()))
+         + ". A modelled scenario under an assumed failure cost, not a measured saving. Under the other protocols the "
+         "saving is " + "{:.0f}–{:.0f}%".format(100 * min(v["saving_threshold_20_vs_best_fixed"] for v in FC["cost_threshold_chosen_out_of_sample"].values()),
+                                              100 * max(v["saving_nested_vs_best_fixed"] for v in FC["cost_threshold_chosen_out_of_sample"].values()))
          + " (core CRITICAL rule at 20 cycles, or the threshold chosen out of sample)." if FC else ""),
         f"- **Against a weaker fixed baseline** (an interval set from the other folds' shortest life, as a planner without "
         f"hindsight would; shown for completeness, the deck uses the hindsight baseline above) at {threshold} cycles: "

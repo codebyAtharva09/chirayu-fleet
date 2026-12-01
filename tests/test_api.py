@@ -428,6 +428,10 @@ def test_an_order_awaiting_approval_is_approved_or_rejected_by_an_engineer(clien
     ok = client.post("/work-orders/WO-FD001-777-L1/approve", json={"engineer": "A", "note": "band wide, sensors agree"}).json()
     assert ok["status"] == "open" and ok["approval"]["engineer"] == "A"
     assert client.post("/work-orders/WO-FD001-777-L1/approve", json={"engineer": "B"}).status_code == 409  # decided once
+    # the order escalates on another uncertain call: the earlier approval does not cover it, an engineer is asked again
+    api._live_orders["WO-FD001-777-L1"] = {**order, "approval_required": "E2 interval too wide for an automatic call (cycle 170)"}
+    assert client.get("/work-orders/WO-FD001-777-L1").json()["status"] == "awaiting approval"
+    assert client.post("/work-orders/WO-FD001-777-L1/approve", json={"engineer": "B"}).json()["status"] == "open"
     other = {**order, "wo_id": "WO-FD001-779-L1", "unit": 779}
     monkeypatch.setitem(api._live_orders, other["wo_id"], other)
     rejected = client.post("/work-orders/WO-FD001-779-L1/approve", json={"engineer": "A", "decision": "reject"}).json()

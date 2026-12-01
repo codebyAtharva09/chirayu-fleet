@@ -53,6 +53,8 @@ class WorkOrder:
     # cycles past the deadline while the order is still open: the deadline never moves later, so an order nobody
     # has acted on shows how late it is instead of a fresh deadline
     overdue_by: int = 0
+    # the severity the current approval request was raised at: an escalation on another uncertain call asks again
+    approval_severity: str = ""
 
 
 class TriageAgent:
@@ -136,9 +138,12 @@ class TriageAgent:
 
         if st["level"] in ("HIGH", "CRITICAL"):
             self._upsert(unit, cycle, st["level"], rule, rul_hat, rul_lo, rul_hi, health, top_sensors, fault)
-            if hold and not self.work_orders[unit].approval_required:
-                # never an automatic removal on a call the agent itself flagged: the order waits for an engineer
-                self.work_orders[unit].approval_required = f"{hold} (cycle {int(cycle)})"
+            wo = self.work_orders[unit]
+            if hold and (not wo.approval_required
+                         or LEVELS.index(st["level"]) > LEVELS.index(wo.approval_severity or "NORMAL")):
+                # never an automatic removal on a call the agent itself flagged: the order waits for an engineer, and
+                # an approval given for a HIGH call does not carry over to a later uncertain CRITICAL one
+                wo.approval_required, wo.approval_severity = f"{hold} (cycle {int(cycle)})", st["level"]
         return st["level"]
 
     def _upsert(self, unit, cycle, severity, rule, rul_hat, rul_lo, rul_hi, health, top_sensors, fault):

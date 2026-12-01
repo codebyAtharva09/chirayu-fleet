@@ -66,7 +66,7 @@ app = FastAPI(title="Self-Healing Fleet maintenance API", dependencies=[Depends(
               description="Streaming triage, automatic work orders, technician closure, registry-backed models.")
 
 class Engine(BaseModel):
-    unit: int = Field(1, ge=1, le=99_999, description="engine id, used in the work order id")
+    unit: int = Field(1, ge=1, le=MAX_UNIT, description="engine id, used in the work order id")
     readings: list[Reading] = Field(min_length=1, max_length=5_000, description="the engine's cycles so far, any order")
 
 
@@ -322,8 +322,8 @@ def with_status(wo):
     # still waits for an engineer
     if wo["wo_id"] in closed:
         status = "closed"
-    elif wo.get("approval_required") and wo["wo_id"] not in approved:
-        status = "awaiting approval"
+    elif wo.get("approval_required") and approved.get(wo["wo_id"], {}).get("for", wo["approval_required"] if wo["wo_id"] in approved else None) != wo["approval_required"]:
+        status = "awaiting approval"  # no decision yet, or the decision was for an earlier, less severe request
     else:
         status = "acknowledged" if wo["wo_id"] in acked else "open"
     overdue = status != "closed" and bool(wo.get("overdue_by"))
@@ -468,9 +468,10 @@ def approve_work_order(wo_id: str, approval: Approval):
         if not wo.get("approval_required"):
             raise HTTPException(409, f"{wo_id} does not need approval")
         store = approvals()
-        if wo["status"] == "closed" or wo_id in store:
+        if wo["status"] == "closed" or (wo_id in store and store[wo_id].get("for", wo["approval_required"]) == wo["approval_required"]):
             raise HTTPException(409, f"{wo_id} is already decided")
-        store[wo_id] = {**approval.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
+        store[wo_id] = {**approval.model_dump(), "for": wo["approval_required"],
+                        "at": datetime.now().isoformat(timespec="seconds")}
         write_store(CLOSURES.with_name("approvals.json"), store)
     if approval.decision == "reject":
         return close_work_order(wo_id, Closure(technician=approval.engineer, outcome="no_fault_found",
@@ -531,10 +532,10 @@ def stream_reading(subset: str, unit: int, reading: Reading):
 
 def _stream_reading(subset, unit, reading):
     fleet, version = fleet_model(subset)
+    if reading.cycle > MAX_CYCLES_PER_LIFE:  # refused before any engine state is created
+        raise HTTPException(422, f"cycle {reading.cycle} is beyond one life ({MAX_CYCLES_PER_LIFE}); close the order and start a new life")
     engine = _live.setdefault((subset, unit), {"life": 1, "stream": None, "state": None})
     stream = engine["stream"]
-    if reading.cycle > MAX_CYCLES_PER_LIFE:  # bounds the history each reading is scored against
-        raise HTTPException(422, f"cycle {reading.cycle} is beyond one life ({MAX_CYCLES_PER_LIFE}); close the order and start a new life")
     if stream and reading.cycle != stream.rows[-1]["cycle"] + 1:
         raise HTTPException(409, f"expected cycle {stream.rows[-1]['cycle'] + 1} for engine {unit}, got {reading.cycle}")
     if stream is None or stream.fleet is not fleet:  # new life, or a new champion: rebuild on the served model
@@ -580,7 +581,7 @@ def _stream_reading(subset, unit, reading):
 @app.get("/live/work-orders")
 def live_work_orders(status: str = "open"):
     """Work orders raised from the stream, newest first: the technicians' queue."""
-    orders = [with_status(wo) for wo in reversed(list(_live_orders.values()))]
+    orders = [with_status(wo) for wo in reversed(list(_live_orders.copy().values()))]
     return [wo for wo in orders if wanted(wo, status)]
 
 
@@ -611,8 +612,8 @@ def review_queue():
     open work order past its deadline (OD) and every open order whose engine now reads healthier (RV)."""
     queue = [{"fleet": fleet, "unit": unit, "life": e["life"], "cycle": cycle, "code": reason[:2], "reason": reason,
               "suspect_sensors": e["stream"].suspects.get(cycle, []) if reason.startswith("E0") else []}
-             for (fleet, unit), e in _live.items() if e["stream"] for u, cycle, reason in e["stream"].agent.reviews]
-    for wo in (with_status(w) for w in _live_orders.values()):  # past its deadline and still open: a person must look now
+             for (fleet, unit), e in list(_live.items()) if e["stream"] for u, cycle, reason in list(e["stream"].agent.reviews)]
+    for wo in (with_status(w) for w in list(_live_orders.values())):  # past its deadline and still open: a person must look now
         if wo["overdue"]:
             now = wo["required_by_cycle"] + wo["overdue_by"]
             queue.append({"fleet": wo["fleet"], "unit": wo["unit"], "life": None, "cycle": now, "code": "OD",

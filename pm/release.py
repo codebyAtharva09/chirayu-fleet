@@ -5,6 +5,7 @@ import copy
 import numpy as np
 
 from .conformal import MondrianConformal
+from .fault_modes import FaultModeFingerprint
 from .config import ALPHA, N_FOLDS, RUL_CAP, SEED
 from .features import build_features
 
@@ -26,8 +27,8 @@ MAX_CRITICAL_DISAGREEMENT = 0.05
 # fleet's future) that the new release never trained on. Rule: coverage at least the band's target (90%) minus 5
 # points. Not against the old release: those engines were in its training data, so its coverage there is inflated.
 # On 20 engines the engine-level 95% interval of a coverage figure is about +/-6 points, so this check reliably
-# catches gross miscalibration (a band at half its width) and usually a band at 0.75x; a band at 0.9x is within
-# sampling noise. Coverage rules used across the release, all with this one tolerance:
+# catches gross miscalibration (a band at half its width); bands 10-25% too narrow (0.9x-0.75x) are within sampling
+# noise. A block holds the release for a person to review; it is not discarded. Coverage rules used across the release, all with this one tolerance:
 #   gate:          challenger's coverage on the new fleet's held-out engines >= champion's - COVERAGE_DROP
 #   release check: coverage on unseen engines with recorded failures >= NOMINAL_COVERAGE - COVERAGE_DROP
 #   canary:        coverage on the next failures >= min(NOMINAL_COVERAGE, previous model's) - COVERAGE_DROP
@@ -52,9 +53,10 @@ def served_predictions(bundle, df):
 
 
 def retrain(champion, train, fit_lgb, params=None, seed=SEED):
-    """A challenger bundle: the champion's preprocessing, health monitor and fault fingerprint kept, its LightGBM
+    """A challenger bundle: the champion's preprocessing and health monitor kept, its LightGBM
     fold models refit on `train` (engines grouped into folds), its 90% band recalibrated on their out-of-fold
-    errors. The CNN-GRU is not retrained, so the challenger serves LightGBM only (w = 1). The kept preprocessing and the
+    errors, and its fault fingerprint refit on old and new engines. The CNN-GRU is not retrained, so the challenger
+    serves LightGBM only (w = 1). The kept preprocessing and the
     tuned LightGBM settings were fitted on the champion's whole fleet, including any guard engines held out later: they
     are unsupervised or hyperparameters, so this flatters the guard comparison only slightly."""
     train = train.sort_values(["unit", "cycle"]).reset_index(drop=True)
@@ -75,6 +77,13 @@ def retrain(champion, train, fit_lgb, params=None, seed=SEED):
     challenger = copy.deepcopy(champion)
     challenger.lgb_models, challenger.w = models, 1.0
     challenger.conformal = MondrianConformal(ALPHA).fit(oof, y)
+    # the suspected fault on each work order: refit on the end-of-life deviations of every training engine, old and
+    # new, so a new fault mode gets its own name; the old fleet's single direction tells which cluster is which
+    end = train.groupby("unit").cumcount(ascending=False).to_numpy() == 0
+    D = F[[f"dev_{s}" for s in champion.prep.sensors]].to_numpy()
+    old = champion.fault
+    reference = dict(zip(old.sensors, old.centroids_[0])) if old.n_modes_ == 1 else None
+    challenger.fault = FaultModeFingerprint().fit(D[end], champion.prep.sensors, reference)
     return challenger, float(np.sqrt(np.mean((oof - y) ** 2)))
 
 
@@ -139,14 +148,16 @@ def coverage(model, engines, interval=False, boots=1000, seed=0):
     rows = {u: np.flatnonzero(units == u) for u in np.unique(units)}
     keys, rng = list(rows), np.random.default_rng(seed)
     boot = [hit[np.concatenate([rows[keys[i]] for i in rng.choice(len(keys), len(keys))])].mean() for _ in range(boots)]
-    return float(hit.mean()), [round(float(np.percentile(boot, q)), 3) for q in (2.5, 97.5)]
+    return float(hit.mean()), [round(float(np.percentile(boot, q)), 3) for q in (2.5, 97.5)], np.asarray(boot)
 
 
 def calibration_check(new, old, engines, nominal=NOMINAL_COVERAGE, drop=COVERAGE_DROP):
     """The new release's 90% band on engines whose failures are on record and that it never trained on: coverage at
     least `nominal - drop`. The old release's coverage is reported for context only (it may have trained on them)."""
-    (a, ci), b = coverage(new, engines, interval=True), coverage(old, engines)
+    (a, ci, boot), b = coverage(new, engines, interval=True), coverage(old, engines)
     return {"band_coverage": round(a, 4), "band_coverage_95ci": ci, "previous_band_coverage": round(b, 4),
+            # how often engine sampling alone would put this release below the bar: the chance of a false block
+            "bootstrap_share_below_minimum": round(float(np.mean(boot < nominal - drop)), 3),
             "minimum": round(nominal - drop, 4), "engines": int(engines["unit"].nunique()), "passed": bool(a >= nominal - drop)}
 
 
