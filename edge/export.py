@@ -132,6 +132,8 @@ if __name__ == "__main__":
     args = ap.parse_args()
     fm, test, out = export(args.fleet, data_dir=args.data)
     worst, gap = verify(fm, test, out)
+    (out / "verification.json").write_text(json.dumps({"max_abs_edge_minus_lightgbm": worst, "mean_abs_edge_minus_blend_last_cycle": gap,
+                                                       **verify.levels}, indent=2))  # kept with the pack, checked by the tests
     size = sum(p.stat().st_size for p in out.iterdir()) / 1e6
     print(f"edge pack {out} ({size:.1f} MB): max |edge - LightGBM| over every test cycle = {worst:.2e}; "
           f"mean |edge - full blend| at the last cycle = {gap:.2f} cycles; same level as the server on "

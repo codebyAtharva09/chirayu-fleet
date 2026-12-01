@@ -29,3 +29,13 @@ def test_edge_pack_matches_the_deployed_model(fleet, tmp_path):
         states = [edge.step(row) for row in df.to_dict("records")]
         np.testing.assert_array_equal([s["rul"] for s in states], expected)
         np.testing.assert_allclose([s["health"] for s in states], ratio, rtol=1e-9)
+
+
+def test_the_edge_pack_decides_like_the_server():
+    """Recorded by edge/export.py: the edge pack's level equals the server's on (almost) every test cycle."""
+    import json
+    for pack in sorted((ROOT / "edge").glob("pack_FD00*")):
+        path = pack / "verification.json"
+        if path.exists():
+            v = json.loads(path.read_text())
+            assert v["same_level"] >= 0.99 and v["critical_call_differs"] <= 0.005 and v["max_abs_edge_minus_lightgbm"] < 1e-6

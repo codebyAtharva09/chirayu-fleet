@@ -64,6 +64,9 @@ class Api:
         self.base, self.port, self.env, self.proc = f"http://127.0.0.1:{port}", port, env, None
 
     def start(self):
+        import socket
+        with socket.socket() as s:  # a leftover API on this port would answer for us: refuse to start on it
+            expect(s.connect_ex(("127.0.0.1", self.port)) != 0, f"port {self.port} is already in use; stop it or pass --port")
         t0 = time.perf_counter()
         self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "api:app", "--port", str(self.port),
                                       "--log-level", "warning"], cwd=ROOT, env=self.env)
@@ -71,7 +74,8 @@ class Api:
             # our own process must be alive: a leftover API on the same port would otherwise answer /health
             expect(self.proc.poll() is None, f"the API process exited during startup (is port {self.port} taken?)")
             try:
-                self.get("/health")
+                health = self.get("/health")
+                expect(health.get("pid") == self.proc.pid, "another API process answered on the demo's port")
                 return time.perf_counter() - t0
             except (OSError, ValueError):
                 time.sleep(0.5)

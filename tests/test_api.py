@@ -552,3 +552,24 @@ def test_an_undecided_approval_is_escalated(client, monkeypatch):
     api._live[("FD001", 555)]["state"]["cycle"] = 100 + api.APPROVAL_SLA_CYCLES
     ap = [r for r in client.get("/live/reviews").json() if r["code"] == "AP"]
     assert ap and order["wo_id"] in ap[0]["reason"]
+
+
+def test_a_critical_closed_as_no_fault_found_comes_back_if_the_engine_keeps_failing(client):
+    """A closure as no fault found (or a rejected approval) never silences an engine for the rest of its life: if its
+    cautious failure estimate falls to half of what it was at the closure, the order is raised again (-R)."""
+    train, _ = load_subset(DATA, "FD001")
+    unit = 1  # a training engine, recorded all the way to its failure
+    history = rows(train[train["unit"] == unit])
+    closed_at, lo_then, reraised = None, None, None
+    for i, reading in enumerate(history):
+        state = client.post(f"/fleets/FD001/engines/{unit}/readings", json=reading).json()
+        wo = state["work_order"]
+        if wo and wo["severity"] == "CRITICAL" and closed_at is None:
+            client.post(f"/work-orders/{wo['wo_id']}/close",
+                        json={"technician": "t", "finding": "borescope clean", "outcome": "no_fault_found"})
+            closed_at, lo_then = i, state["rul_interval_90"][0]
+        elif closed_at is not None and wo and wo["wo_id"].endswith("-R"):
+            reraised = state["rul_interval_90"][0]
+            break
+    assert closed_at is not None and reraised is not None  # it ran to failure: it must have come back
+    assert reraised <= min(lo_then / 2, max(lo_then - 10, 0)) or reraised <= 0

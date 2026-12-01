@@ -118,16 +118,13 @@ class TriageAgent:
             self.stats["raw_level_changes"] += 1
         st["raw"] = level
         before = st["level"]
-        if health >= c.conflict_health and rul_hat >= c.conflict_rul:
-            self._review(unit, cycle, "E1 health alarm contradicts RUL model")
         hold = None
         if health >= c.conflict_health and rul_hat >= c.conflict_rul:
             hold = "E1 health alarm contradicts RUL model"
+            self._review(unit, cycle, hold)
         if LEVELS.index(level) >= 2 and rul_hi - rul_lo > c.max_width:
-            self._review(unit, cycle, "E2 interval too wide for an automatic call")
             hold = "E2 interval too wide for an automatic call"
-        elif not (health >= c.conflict_health and rul_hat >= c.conflict_rul):
-            st["last_review"] = None  # the exception has cleared: a new one starts a new review episode
+            self._review(unit, cycle, hold)
 
         cur = LEVELS.index(st["level"])
         new = LEVELS.index(level)

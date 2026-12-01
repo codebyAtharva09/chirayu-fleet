@@ -196,7 +196,7 @@ def main():
                          f"near-failure FD003 test engines with a CRITICAL lower edge went "
                          f"{ct['champion']['near_failure_flagged_critical']} → {ct['in_service']['near_failure_flagged_critical']} "
                          f"of {ct['in_service']['near_failure']}; gross release defects were blocked by the release check "
-                         f"before promotion, and one forced past it was rolled back in {dr['seconds_to_rollback']:.1f} s.")
+                         f"before promotion, and one forced past it was rolled back in {dr['seconds_to_rollback']:.0f} s.")
         if "drift_tests" in d:
             dt = d["drift_tests"]
             lines.append(f"  Drift by two tests: PSI > 0.2 on {pct(dt['psi_over_0.2_share'])} of features, Wasserstein "

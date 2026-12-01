@@ -327,7 +327,16 @@ def run(data_dir, out_path=None, engines=ENGINES, seed=42, test_engines=None, le
         for u in far_units:  # the same engines after the retrain: the refit health monitor should quieten on them
             level, codes, alarm = triage(serving, b_te[b_te["unit"] == u].drop(columns=["unit", "rul"]), int(u))
             far_after[int(u)] = {"level": level, "reviews": codes, "health_alarm": alarm}
-        fallback = {"near_failure": len(near_units), "far_from_failure": len(far_units),
+        raw_last = b_te.groupby("unit")["rul"].last()  # uncapped: > 125 means truly healthy, 61-125 is the early-warning zone
+        split = {}
+        for name, keep in (("true_rul_61_125", lambda r: r <= 125), ("true_rul_over_125", lambda r: r > 125)):
+            us = [int(u) for u in far_units if keep(raw_last[u])]
+            split[name] = {"engines": len(us),
+                           "health_alarm_before": sum(far[u]["health_alarm"] for u in us),
+                           "health_alarm_after": sum(far_after[u]["health_alarm"] for u in us),
+                           "high_or_critical_before": sum(far[u]["level"] in ("HIGH", "CRITICAL") for u in us),
+                           "high_or_critical_after": sum(far_after[u]["level"] in ("HIGH", "CRITICAL") for u in us)}
+        fallback = {"near_failure": len(near_units), "far_from_failure": len(far_units), "far_split": split,
                     "far_flagged_by_any_route_after_retrain": sum(v["level"] != "NORMAL" or v["health_alarm"] or bool(v["reviews"])
                                                                   for v in far_after.values()),
                     "far_high_or_critical_after_retrain": sum(v["level"] in ("HIGH", "CRITICAL") for v in far_after.values()),

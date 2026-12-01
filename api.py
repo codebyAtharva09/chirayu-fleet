@@ -94,8 +94,8 @@ _shadow = {}      # fleet -> (FleetModel, registry version) of the challenger sc
 _live = {}        # (fleet, unit) -> {"life": n, "stream": EngineStream, "state": last assessment}
 _live_orders = {}  # wo_id -> work order raised from the stream
 _events = deque(maxlen=500)  # recent work-order events, newest last
-_store_lock = threading.RLock()
-_ap_notified = set()  # orders whose overdue approval was already pushed  # read-modify-write of the closure / acknowledgement / approval files
+_store_lock = threading.RLock()  # read-modify-write of the closure / acknowledgement / approval files
+_pushed = set()  # (event, wo_id, detail) already pushed: overdue orders and overdue approvals are pushed once each
 _db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
 
 
@@ -224,16 +224,33 @@ def save_order(order):
         con.execute("INSERT OR REPLACE INTO orders VALUES (?, ?)", (order["wo_id"], json.dumps(order)))
 
 
+REOPEN_SUFFIXES = ("", "-R", "-R2", "-R3", "-R4")
+
+
+def reraise(nff, order, state):
+    """After a no-fault-found closure (or a rejected approval) the order stays muted, unless the engine gets worse:
+    a higher severity, or (for a CRITICAL closed as no fault found) a cautious failure estimate that has since fallen
+    to half of what it was at the closure, or to the deadline. An engine is never silenced for the rest of its life."""
+    if LEVELS.index(order["severity"]) > LEVELS.index(nff["severity"]):
+        return True
+    band, lo_then = state.get("rul_interval_90"), nff.get("rul_lower_at_closure")
+    if band is None or band[0] is None or lo_then is None:
+        return False
+    return band[0] <= min(lo_then / 2, max(lo_then - 10, 0)) or band[0] <= 0
+
+
 def live_order(subset, unit, life, state, version):
-    """The streamed engine's work order with its fleet-wide id, or None. After a no-fault-found closure the
-    order stays muted; if the engine then reaches a higher severity it is raised again as <id>-R."""
+    """The streamed engine's work order with its fleet-wide id, or None. After a no-fault-found closure the order
+    stays muted; if the engine then gets worse it is raised again as <id>-R (then -R2, ...)."""
     order = state["work_order"]
     if not order:
         return None
-    wo_id = f"WO-{subset}-{unit:03d}-L{life}"
-    nff = closures().get(wo_id)
-    if nff and nff.get("outcome") == "no_fault_found" and LEVELS.index(order["severity"]) > LEVELS.index(nff["severity"]):
-        wo_id += "-R"
+    base, closed = f"WO-{subset}-{unit:03d}-L{life}", closures()
+    for suffix in REOPEN_SUFFIXES:
+        wo_id = base + suffix
+        nff = closed.get(wo_id)
+        if not (nff and nff.get("outcome") == "no_fault_found" and reraise(nff, order, state)):
+            break
     return {**order, "wo_id": wo_id, "fleet": subset, "life": life, "registry_version": version,
             "rul_drivers": state["rul_drivers"]}
 
@@ -266,7 +283,7 @@ def carry_forward(before, order, cycle):
 def life_over(subset, unit, life, closed):
     """A life ends when a technician closes one of its orders as repaired."""
     base = f"WO-{subset}-{unit:03d}-L{life}"
-    return any(closed.get(i, {}).get("outcome", "repaired") == "repaired" for i in (base, base + "-R") if i in closed)
+    return any(closed.get(base + s, {}).get("outcome", "repaired") == "repaired" for s in REOPEN_SUFFIXES if base + s in closed)
 
 
 def restore():
@@ -305,7 +322,9 @@ def save_closure(wo, closure):
     (confirmed failures and false alarms) and what a muted order is compared against."""
     with _store_lock:
         store = closures()
+        band = wo.get("rul_interval_90")
         store[wo["wo_id"]] = {**closure.model_dump(), "severity": wo["severity"],
+                              "rul_lower_at_closure": band[0] if band and band[0] is not None else None,
                               "closed_at": datetime.now().isoformat(timespec="seconds")}
         write_store(CLOSURES, store)
 
@@ -376,7 +395,7 @@ def health():
             "served_models": {s: m.version for s, (m, _) in _served.items()}, "service_code_version": CODE_VERSION,
             "model_age": ages, "stale_models": sorted(s for s, a in ages.items() if a and a["stale"]),
             "live_engines": len(_live), "live_work_orders": len(_live_orders),
-            "auth_required": bool(os.environ.get("TELIPORT_API_KEY"))}
+            "auth_required": bool(os.environ.get("TELIPORT_API_KEY")), "pid": os.getpid()}
 
 
 def model_age(subset):
@@ -580,8 +599,27 @@ def _stream_reading(subset, unit, reading):
             notify("work_order.opened", state["work_order"])
         elif LEVELS.index(order["severity"]) > LEVELS.index(before["severity"]):
             notify("work_order.escalated", state["work_order"])
+        push_safety_events(state["work_order"], reading.cycle)
     engine["state"] = state
     return {"unit": unit, "life": engine["life"], **state}
+
+
+def push_safety_events(wo, cycle):
+    """Pushed as they happen on the reading path, once each, so nobody has to be polling: an order left open past its
+    hard deadline, and an uncertain call no engineer has decided within the approval window."""
+    events = []
+    if wo.get("overdue"):
+        events.append(("work_order.overdue", wo["wo_id"], wo.get("required_by_cycle")))
+    if wo.get("status") == "awaiting approval" and "cycle " in wo.get("approval_required", ""):
+        asked = int(wo["approval_required"].rsplit("cycle ", 1)[-1].rstrip(")"))
+        if int(cycle) - asked >= APPROVAL_SLA_CYCLES:
+            events.append(("work_order.approval_overdue", wo["wo_id"], wo["approval_required"]))
+    for key in events:
+        with _store_lock:
+            if key in _pushed:
+                continue
+            _pushed.add(key)
+        notify(key[0], wo)
 
 
 @app.get("/live/work-orders")
@@ -630,9 +668,6 @@ def review_queue():
         if wo["status"] == "awaiting approval" and state:
             asked = int(wo["approval_required"].rsplit("cycle ", 1)[-1].rstrip(")")) if "cycle " in wo["approval_required"] else state["cycle"]
             if state["cycle"] - asked >= APPROVAL_SLA_CYCLES:  # nobody decided: the engine keeps running, so escalate
-                if wo["wo_id"] not in _ap_notified:  # pushed once, not only shown to whoever polls
-                    _ap_notified.add(wo["wo_id"])
-                    notify("work_order.approval_overdue", wo)
                 queue.append({"fleet": wo["fleet"], "unit": wo["unit"], "life": wo["life"], "cycle": state["cycle"],
                               "code": "AP", "reason": f"APPROVAL WAITING {wo['wo_id']} {wo['severity']}: asked at cycle {asked}, "
                                                       f"{state['cycle'] - asked} cycles without a decision", "suspect_sensors": []})
