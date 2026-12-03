@@ -80,5 +80,6 @@ def test_technician_console_against_a_live_api(tmp_path, monkeypatch):
         closed = json.loads(urllib.request.urlopen(f"{base}/work-orders/{wo_id}").read())
         assert closed["status"] == "closed" and closed["closure"]["technician"] == "A. Sarde"
     finally:
-        server.terminate()
+        from demo import stop_tree
+        stop_tree(server)
         server.wait(timeout=30)

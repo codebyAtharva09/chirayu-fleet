@@ -665,3 +665,117 @@ def test_the_service_checks_a_promotion_without_traffic(tmp_path, monkeypatch):
             time.sleep(0.5)
     assert done and done[0]["result"] == "failed" and done[0]["check_set"] == "the replaced release's"
     assert done[0]["rolled_back_to"] == v1 and registry.alias_version(client, "fleet-FD001", "champion") == v1
+
+
+def release_service(tmp_path, monkeypatch, good, bad):
+    """A scratch registry with `good` (v1) as champion and `bad` (v2) registered, and a fresh service on it."""
+    import mlflow
+    import api
+    from pm import registry
+    monkeypatch.setattr(registry, "STORE", tmp_path / "mlops")
+    monkeypatch.setattr(api, "CLOSURES", tmp_path / "closures.json")
+    for cache in ("_served", "_live", "_live_orders", "_aliases", "_fleets", "_clients", "_db", "_trusted"):
+        monkeypatch.setattr(api, cache, {})
+    monkeypatch.setattr(api, "_release_checks", deque(maxlen=100))
+    monkeypatch.setattr(api, "_events", deque(maxlen=500))
+    monkeypatch.setattr(api, "ALIAS_TTL", 0.0)
+    good.save(tmp_path / "good.pkl"), bad.save(tmp_path / "bad.pkl")
+    client = registry.setup("teliport-pm")
+    with mlflow.start_run():
+        v1 = registry.register_bundle(tmp_path / "good.pkl", "fleet-FD001", {})
+        v2 = registry.register_bundle(tmp_path / "bad.pkl", "fleet-FD001", {})
+    registry.promote(client, "fleet-FD001", v1)
+    return client, v1, v2
+
+
+def wait_for_check(api, version):
+    for _ in range(240):
+        done = [r for r in api._release_checks if r["to"] == version]
+        if done:
+            return done[0]
+        time.sleep(0.5)
+    raise AssertionError("no release check was recorded")
+
+
+def release_bundles():
+    from pm import release
+    from pm.serving import FleetModel
+    _, test = load_subset(DATA, "FD001")
+    check_set = test[test["unit"].isin(sorted(test["unit"].unique())[:20])]
+    return (release.attach_check_set(FleetModel.load(ROOT / "serving" / "FD001.pkl"), check_set),
+            release.misaligned(FleetModel.load(ROOT / "serving" / "FD001.pkl")))
+
+
+def test_a_bad_promotion_made_while_the_service_was_down_is_checked_at_start(tmp_path, monkeypatch):
+    import api
+    from pm import registry
+    client, v1, v2 = release_service(tmp_path, monkeypatch, *release_bundles())
+    registry.promote(client, "fleet-FD001", v2)  # the service has not served anything yet
+    api.fleet_model("FD001")
+    check = wait_for_check(api, v2)
+    assert check["result"] == "failed" and check["rolled_back_to"] == v1
+    assert api.fleet_model("FD001")[1] == v1
+    time.sleep(5)  # the restored release is never judged against the broken one it replaces
+    assert [r["to"] for r in api._release_checks] == [v2]
+    assert not any(e["event"] == "model.rollback_failed" for e in api._events)
+
+
+def test_an_operator_going_back_to_an_older_release_is_not_overruled(tmp_path, monkeypatch):
+    import api
+    from pm import registry
+    good, broken = release_bundles()
+    client, v1, v2 = release_service(tmp_path, monkeypatch, good, broken)
+    registry.promote(client, "fleet-FD001", v2)
+    registry.promote(client, "fleet-FD001", v1)  # 'previous' is now the broken v2
+    assert api.fleet_model("FD001")[1] == v1
+    time.sleep(5)
+    assert not api._release_checks and registry.alias_version(client, "fleet-FD001", "champion") == v1
+
+
+def test_a_check_without_near_failure_cycles_is_no_evidence():
+    from pm import release
+    good, broken = release_bundles()
+    assert not release.label_free_check(good, broken, good.check_engines[good.check_engines["cycle"] <= 5])["passed"]
+
+
+def test_a_release_that_crashes_the_check_is_rolled_back_but_a_broken_check_blames_nobody(tmp_path, monkeypatch):
+    import api
+    from pm import registry, release
+    client, v1, v2 = release_service(tmp_path, monkeypatch, *release_bundles())
+    api.fleet_model("FD001")
+    real = release.served_predictions
+
+    def crash(bundle, engines):
+        if broken == "both" or getattr(bundle, "check_engines", None) is None:  # v2 carries no check set
+            raise RuntimeError("cannot score")
+        return real(bundle, engines)
+
+    monkeypatch.setattr(release, "served_predictions", crash)
+    broken = "both"
+    registry.promote(client, "fleet-FD001", v2)
+    api.fleet_model("FD001")
+    assert wait_for_check(api, v2)["result"].startswith("unchecked")
+    assert registry.alias_version(client, "fleet-FD001", "champion") == v2
+    assert any(e["event"] == "model.unchecked" for e in api._events)
+    broken = "new"
+    registry.rollback(client, "fleet-FD001", "reset")
+    api.fleet_model("FD001")
+    api._release_checks.clear()
+    registry.promote(client, "fleet-FD001", v2)
+    api.fleet_model("FD001")
+    check = wait_for_check(api, v2)
+    assert check["result"] == "failed" and check["rolled_back_to"] == v1 and "cannot score" in check["error"]
+
+
+def test_a_release_that_cannot_be_loaded_is_withdrawn_and_serving_continues(tmp_path, monkeypatch):
+    import api
+    from pm import registry
+    client, v1, v2 = release_service(tmp_path, monkeypatch, *release_bundles())
+    api.fleet_model("FD001")
+    real = registry.load_fleet
+    monkeypatch.setattr(registry, "load_fleet", lambda name, alias="champion": (_ for _ in ()).throw(
+        RuntimeError("corrupt bundle")) if registry.alias_version(client, name, alias) == v2 else real(name, alias))
+    registry.promote(client, "fleet-FD001", v2)
+    assert api.fleet_model("FD001")[1] == v1
+    assert registry.alias_version(client, "fleet-FD001", "champion") == v1
+    assert api._release_checks[-1]["rolled_back_to"] == v1

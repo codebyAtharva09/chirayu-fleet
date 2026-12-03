@@ -56,6 +56,16 @@ def step(n, title, pace):
     say(f"\n{'=' * 78}\n {n}/8  {title}\n{'=' * 78}")
 
 
+def stop_tree(proc):
+    """Stop a process and its children. In a Windows venv, python.exe is a launcher whose child is the real
+    interpreter: terminating only the launcher leaves the server running."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+    else:
+        proc.terminate()
+    proc.wait(timeout=30)
+
+
 class Api:
     """The maintenance API as a separate process, the way a gateway or CMMS sees it."""
 
@@ -83,8 +93,7 @@ class Api:
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-            self.proc.wait(timeout=30)
+            stop_tree(self.proc)
 
     def call(self, path, body=None):
         data = json.dumps(body).encode() if body is not None else None
@@ -356,7 +365,8 @@ def main():
     finally:
         api.stop()
         if dash:
-            dash.terminate()
+            if dash.poll() is None:
+                stop_tree(dash)
         if not args.keep:
             shutil.rmtree(scratch, ignore_errors=True)
 

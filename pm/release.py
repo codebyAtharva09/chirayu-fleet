@@ -187,6 +187,10 @@ def label_free_check(new, old, engines, critical=20, near=NEAR_FAILURE, limit=MA
     a, b = served_predictions(new, engines), served_predictions(old, engines)
     finite = bool(np.isfinite(a).all())
     close = b[:, 0] <= near
+    if not close.any():  # nothing to compare: no evidence is not agreement
+        return {"critical_call_disagreement": None, "limit": limit, "all_finite": finite, "near_failure_cycles": 0,
+                "mean_abs_rul_difference_near_failure": None, "p95_abs_rul_difference_near_failure": None,
+                "passed": False}
     disagree = float(np.mean((a[close, 0] <= critical) != (b[close, 0] <= critical))) if finite else 1.0
     diff = np.abs(a[close, 0] - b[close, 0]) if finite else np.array([np.inf])
     return {"critical_call_disagreement": round(disagree, 4), "limit": limit, "all_finite": finite,

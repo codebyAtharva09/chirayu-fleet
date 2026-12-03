@@ -179,14 +179,65 @@ def fleet_model(subset):
             old = _served.get(subset, (None, None))
             if old[1] != version:
                 registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
-                _served[subset] = registry.load_fleet(f"fleet-{subset}")
+                try:
+                    _served[subset] = registry.load_fleet(f"fleet-{subset}")
+                except Exception as err:
+                    return withdraw_unloadable(subset, version, err)
                 trusted = _trusted.setdefault(subset, set())
-                if old[0] is None or version in trusted:
-                    trusted.add(version)  # the first model served, or one that already served cleanly: nothing to check
+                if old[0] is None:  # just started: a promotion made while the service was down is checked too
+                    old = replaced_release(subset, _served[subset][0], version)
+                if old[0] is None or version in trusted or restored(subset, old[1], version):
+                    trusted.add(version)  # nothing to compare with, or it already served cleanly
                 else:
                     threading.Thread(target=post_promotion_check,
                                      args=(subset, old[0], old[1], _served[subset][0], version), daemon=True).start()
     return _served[subset]
+
+
+def restored(subset, old_version, version):
+    """An operator went back to an earlier release: it must not be judged against the one it was brought back to
+    replace. A release this registry has already withdrawn gets no such trust."""
+    if int(version) > int(old_version):
+        return False
+    tags = _clients[str(registry.STORE)].get_model_version(f"fleet-{subset}", version).tags
+    return "rolled_back" not in tags
+
+
+def withdraw_unloadable(subset, version, err):
+    """A promoted release that cannot even be loaded: if the one it replaced still loads, roll back to it and keep
+    serving; if neither loads the fault is not the release's, so nothing is withdrawn and the error is raised."""
+    try:
+        good = registry.load_fleet(f"fleet-{subset}", alias="previous")
+    except Exception:
+        raise err
+    if good[0] is None:
+        raise err
+    client = registry.setup("teliport-pm")
+    if registry.alias_version(client, f"fleet-{subset}", "champion") != version:
+        raise err  # somebody moved the champion meanwhile: the next request loads that one
+    registry.rollback(client, f"fleet-{subset}", "the service could not load this release")
+    _aliases.pop((str(registry.STORE), subset, "champion"), None)
+    _served[subset] = good
+    _trusted.setdefault(subset, set()).add(good[1])
+    record = {"fleet": subset, "from": good[1], "to": version, "at": datetime.now().isoformat(timespec="seconds"),
+              "result": "failed", "passed": False, "error": str(err)[:300], "rolled_back_to": good[1]}
+    _release_checks.append(record)
+    notify("model.rolled_back", {"wo_id": f"fleet-{subset} v{version}", "severity": "MODEL", **record})
+    return good
+
+
+def replaced_release(subset, new, version):
+    """At start-up: the release the champion replaced (the registry's 'previous'; a rollback clears that alias), or
+    (None, None) when there is none or neither release carries a check set."""
+    previous = champion_version(subset, "previous")
+    if previous is None or previous == version:
+        return None, None
+    try:
+        old = registry.load_fleet(f"fleet-{subset}", alias="previous")
+    except Exception:  # an unreadable old release must not stop the service from starting
+        return None, None
+    has_set = any(getattr(m, "check_engines", None) is not None for m in (new, old[0]))
+    return old if has_set else (None, None)
 
 
 def post_promotion_check(subset, old, old_version, new, new_version):
@@ -206,16 +257,35 @@ def post_promotion_check(subset, old, old_version, new, new_version):
         _release_checks.append(record)
         notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
         return
-    check = release.release_check(new, old, engines)
+    try:
+        check = release.release_check(new, old, engines)
+    except Exception as err:
+        try:  # whose fault? the replaced release must still score the same engines before the new one is blamed
+            release.served_predictions(old, engines)
+        except Exception:
+            record.update(result="unchecked: the check itself could not run", error=str(err)[:300])
+            _release_checks.append(record)
+            notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
+            return
+        check = {"passed": False, "error": str(err)[:300]}  # a release that cannot score the check set is broken
+    if check.get("near_failure_cycles") == 0:  # no evidence either way: never a pass, never a reason to withdraw
+        record.update(check, result="unchecked: the replaced release sees no near-failure cycles in the check set")
+        _release_checks.append(record)
+        notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
+        return
     record = {**record, "result": "passed" if check["passed"] else "failed", **check}
     if check["passed"]:
         _trusted.setdefault(subset, set()).add(new_version)
     else:
         client = registry.setup("teliport-pm")
         if registry.alias_version(client, f"fleet-{subset}", "champion") == new_version:
-            _, good = registry.rollback(client, f"fleet-{subset}", "the service's post-promotion check failed")
-            record["rolled_back_to"] = good
-            notify("model.rolled_back", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
+            try:
+                _, good = registry.rollback(client, f"fleet-{subset}", "the service's post-promotion check failed")
+                record["rolled_back_to"], event = good, "model.rolled_back"
+                _trusted.setdefault(subset, set()).add(good)  # never judged against the release it replaces
+            except ValueError as err:  # nothing to roll back to: a person must decide, and must hear about it
+                record["rollback_error"], event = str(err), "model.rollback_failed"
+            notify(event, {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
     _release_checks.append(record)
 
 
