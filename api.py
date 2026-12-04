@@ -112,6 +112,9 @@ _events = deque(maxlen=500)  # recent work-order events, newest last
 _model_lock = threading.Lock()  # one model reload (and one post-promotion check) per new version
 _store_lock = threading.RLock()  # read-modify-write of the closure / acknowledgement / approval files
 _trusted = {}  # fleet -> versions that served without failing the post-promotion check
+_baseline = {}  # (store, fleet) -> (FleetModel, version): the last trusted release; every new one is judged against it
+_refused = {}  # (store, fleet) -> versions that failed the check while the registry could not be moved off them yet
+SHADOW_RETRY = 300.0  # seconds before a challenger that failed is tried again
 _release_checks = deque(maxlen=100)  # the service's own post-promotion checks, newest last
 _pushed = set()  # (event, wo_id, detail) already pushed: once each per process (a restart may push one again)
 _db, _db_lock = {}, threading.Lock()  # telemetry store path -> SQLite connection
@@ -151,9 +154,25 @@ def champion_version(subset, alias="champion"):
         _clients[store] = registry.setup("teliport-pm")
     version, checked = _aliases.get((store, subset, alias), (None, float("-inf")))
     if time.monotonic() - checked >= ALIAS_TTL:
-        version = registry.alias_version(_clients[store], f"fleet-{subset}", alias)
+        try:
+            version = registry.alias_version(_clients[store], f"fleet-{subset}", alias)
+            _pushed.discard((store, "registry"))  # readable (again): the next outage is pushed as a new one
+        except Exception as err:  # registry outage: keep serving the version in memory; alias moves wait until it is back
+            registry_unreachable(subset, err)
+            if version is None and alias == "champion":
+                raise HTTPException(503, "model registry unreachable and no model in memory; retry") from err
         _aliases[(store, subset, alias)] = (version, time.monotonic())
     return version
+
+
+def registry_unreachable(subset, err):
+    """Pushed once per outage, so people know that promotions and rollbacks are not being followed."""
+    key = (str(registry.STORE), "registry")
+    with _store_lock:
+        if key in _pushed:
+            return
+        _pushed.add(key)
+    notify("registry.unreachable", {"wo_id": f"fleet-{subset}", "severity": "MODEL", "error": str(err)[:300]})
 
 
 def challenger_model(subset):
@@ -161,132 +180,247 @@ def challenger_model(subset):
     version = champion_version(subset, "challenger")
     if version is None or version == champion_version(subset):
         return None
-    if _shadow.get(subset, (None, None))[1] != version:
+    entry = _shadow.get(subset, (None, None, 0.0))
+    if entry[1] == version and entry[0] is None and time.monotonic() < entry[2]:
+        return None  # failed recently: not retried on every reading
+    if entry[1] != version or entry[0] is None:
         registry.setup("teliport-pm")
-        _shadow[subset] = (registry.load_fleet(f"fleet-{subset}", alias="challenger")[0], version)
-    return _shadow[subset]
+        _shadow[subset] = (None, version, time.monotonic() + SHADOW_RETRY)
+        _shadow[subset] = (registry.load_fleet(f"fleet-{subset}", version=version)[0], version, 0.0)
+    return _shadow[subset][:2]
+
+
+def shadow_score(subset, unit, engine, reading, history, state, version):
+    """The challenger sees the same history; its answer is logged, never served. Whatever goes wrong here (it cannot
+    load, it crashes, the log cannot be written) is pushed once per version and must never touch the champion's path."""
+    c_version = None
+    try:
+        shadow = challenger_model(subset)
+        if not shadow:
+            return
+        challenger, c_version = shadow
+        twin = engine.get("shadow")
+        if twin is None or twin.fleet is not challenger:
+            twin = engine["shadow"] = EngineStream(challenger, unit)
+            twin.replay(history)
+        guess = twin.add(reading)
+        with _db_lock, telemetry() as con:
+            con.execute("INSERT INTO shadow VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (subset, unit, engine["life"], reading["cycle"], version, c_version, state["rul_estimate"],
+                         guess["rul_estimate"], state["level"], guess["level"]))
+    except Exception as err:
+        engine.pop("shadow", None)
+        c_version = c_version or _aliases.get((str(registry.STORE), subset, "challenger"), (None, 0))[0]
+        if not isinstance(err, sqlite3.Error):  # the challenger itself is broken: stop trying it for a while
+            _shadow[subset] = (None, c_version, time.monotonic() + SHADOW_RETRY)
+        key = ("shadow.failed", str(registry.STORE), subset, c_version)
+        with _store_lock:
+            if key in _pushed:
+                return
+            _pushed.add(key)
+        notify("shadow.failed", {"wo_id": f"fleet-{subset} v{c_version}", "severity": "MODEL", "error": str(err)[:300]})
 
 
 def fleet_model(subset):
     """The fleet's champion from the registry, reloaded whenever the champion alias moves. A version this service
-    has not served before is checked against the one it replaces, in the background (post_promotion_check)."""
+    has not served before is checked against the last trusted release, in the background (post_promotion_check)."""
     check_fleet(subset)
     version = champion_version(subset)
     if version is None:
         raise HTTPException(404, f"no deployed model for {subset}; run the pipeline first")
     if _served.get(subset, (None, None))[1] != version:
         with _model_lock:  # a reading and the release watch may both see the new version: load and check it once
-            old = _served.get(subset, (None, None))
-            if old[1] != version:
-                registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
-                try:
-                    _served[subset] = registry.load_fleet(f"fleet-{subset}")
-                except Exception as err:
-                    return withdraw_unloadable(subset, version, err)
-                trusted = _trusted.setdefault(subset, set())
-                if old[0] is None:  # just started: a promotion made while the service was down is checked too
-                    old = replaced_release(subset, _served[subset][0], version)
-                if old[0] is None or version in trusted or restored(subset, old[1], version):
-                    trusted.add(version)  # nothing to compare with, or it already served cleanly
-                else:
-                    threading.Thread(target=post_promotion_check,
-                                     args=(subset, old[0], old[1], _served[subset][0], version), daemon=True).start()
+            if _served.get(subset, (None, None))[1] != version:
+                return adopt(subset, version)
     return _served[subset]
+
+
+def adopt(subset, version):
+    """Load `version` (by number, so the model and its label always agree), serve it, and start its check."""
+    key = (str(registry.STORE), subset)
+    running = _served.get(subset)
+    baseline = _baseline.get(key) if running else None
+    if baseline and version in _refused.get(key, ()):  # failed its check; the registry will follow when it is back
+        _served[subset] = baseline
+        return baseline
+    registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
+    try:
+        loaded = registry.load_fleet(f"fleet-{subset}", version=version)
+    except Exception as err:
+        return withdraw_unloadable(subset, version, baseline, err)
+    _served[subset] = loaded
+    trusted = _trusted.setdefault(subset, set())
+    old = baseline or replaced_release(subset, loaded[0], version)  # at start-up: checked against what it replaced
+    if old is None or version in trusted or restored(subset, old[1], version):
+        trusted.add(version)  # nothing to compare with, or it already served cleanly
+        _baseline[key] = loaded
+        if old is None and "service_check" not in version_tags(subset, version):
+            tag_check(subset, version, "served")  # the first release here: the reference a later restart can fall back to
+    else:
+        _baseline[key] = old
+        tag_check(subset, version, "pending")
+        threading.Thread(target=post_promotion_check, args=(subset, old[0], old[1], loaded[0], version),
+                         daemon=True).start()
+    return loaded
+
+
+def tag_check(subset, version, result):
+    """The check's state on the registry version itself, so that after a restart only a release that passed (or that
+    nothing speaks against) is used as the reference. Best effort: the check never depends on it."""
+    try:
+        _clients[str(registry.STORE)].set_model_version_tag(f"fleet-{subset}", version, "service_check", result)
+    except Exception as err:
+        registry_unreachable(subset, err)
+
+
+def version_tags(subset, version):
+    try:
+        return _clients[str(registry.STORE)].get_model_version(f"fleet-{subset}", version).tags
+    except Exception as err:
+        registry_unreachable(subset, err)
+        return {}
+
+
+def suspect(tags):
+    return "rolled_back" in tags or tags.get("service_check") in ("pending", "failed")
 
 
 def restored(subset, old_version, version):
     """An operator went back to an earlier release: it must not be judged against the one it was brought back to
     replace. A release this registry has already withdrawn gets no such trust."""
-    if int(version) > int(old_version):
-        return False
-    tags = _clients[str(registry.STORE)].get_model_version(f"fleet-{subset}", version).tags
-    return "rolled_back" not in tags
+    return int(version) < int(old_version) and "rolled_back" not in version_tags(subset, version)
 
 
-def withdraw_unloadable(subset, version, err):
-    """A promoted release that cannot even be loaded: if the one it replaced still loads, roll back to it and keep
-    serving; if neither loads the fault is not the release's, so nothing is withdrawn and the error is raised."""
+def withdraw_unloadable(subset, version, good, err):
+    """A promoted release that cannot even be loaded: if the last trusted one (at start-up: the one it replaced) still
+    loads, roll back to it and keep serving. If neither loads the fault is not the release's: nothing is withdrawn, and
+    the model in memory keeps serving (with none, the error is raised)."""
+    name = f"fleet-{subset}"
     try:
-        good = registry.load_fleet(f"fleet-{subset}", alias="previous")
+        reloaded = registry.load_fleet(name, alias="previous", version=good and good[1])
     except Exception:
-        raise err
-    if good[0] is None:
-        raise err
+        reloaded = (None, None)
+    if reloaded[0] is None:
+        if good is None:
+            raise err
+        key = ("model.load_failed", str(registry.STORE), subset, version)
+        with _store_lock:
+            first = key not in _pushed
+            _pushed.add(key)
+        if first:
+            notify("model.load_failed", {"wo_id": f"{name} v{version}", "severity": "MODEL", "error": str(err)[:300]})
+        return good
+    good = good or reloaded
     client = registry.setup("teliport-pm")
-    if registry.alias_version(client, f"fleet-{subset}", "champion") != version:
-        raise err  # somebody moved the champion meanwhile: the next request loads that one
-    registry.rollback(client, f"fleet-{subset}", "the service could not load this release")
-    _aliases.pop((str(registry.STORE), subset, "champion"), None)
-    _served[subset] = good
+    try:
+        registry.rollback(client, name, "the service could not load this release", expect=version, to=good[1])
+    except Exception:  # the champion moved meanwhile, or the registry failed: the next request looks again
+        return good
+    finally:
+        _aliases.pop((str(registry.STORE), subset, "champion"), None)
+    _served[subset] = _baseline[(str(registry.STORE), subset)] = good
     _trusted.setdefault(subset, set()).add(good[1])
     record = {"fleet": subset, "from": good[1], "to": version, "at": datetime.now().isoformat(timespec="seconds"),
               "result": "failed", "passed": False, "error": str(err)[:300], "rolled_back_to": good[1]}
     _release_checks.append(record)
-    notify("model.rolled_back", {"wo_id": f"fleet-{subset} v{version}", "severity": "MODEL", **record})
+    notify("model.rolled_back", {"wo_id": f"{name} v{version}", "severity": "MODEL", **record})
     return good
 
 
 def replaced_release(subset, new, version):
-    """At start-up: the release the champion replaced (the registry's 'previous'; a rollback clears that alias), or
-    (None, None) when there is none or neither release carries a check set."""
+    """At start-up: the release the champion replaced (the registry's 'previous'; a rollback clears that alias). If that
+    one failed its own check or never finished it, the newest earlier release that served cleanly. None when there is no such release or neither
+    side carries a check set."""
     previous = champion_version(subset, "previous")
     if previous is None or previous == version:
-        return None, None
+        return None
+    if suspect(version_tags(subset, previous)):
+        try:
+            found = _clients[str(registry.STORE)].search_model_versions(f"name='fleet-{subset}'")
+        except Exception as err:
+            registry_unreachable(subset, err)
+            return None
+        good = [int(v.version) for v in found if v.tags.get("service_check") in ("passed", "served") and "rolled_back" not in v.tags
+                and int(v.version) < int(version)]
+        if not good:
+            return None
+        previous = str(max(good))
     try:
-        old = registry.load_fleet(f"fleet-{subset}", alias="previous")
+        old = registry.load_fleet(f"fleet-{subset}", version=previous)
     except Exception:  # an unreadable old release must not stop the service from starting
-        return None, None
-    has_set = any(getattr(m, "check_engines", None) is not None for m in (new, old[0]))
-    return old if has_set else (None, None)
+        return None
+    return old if any(getattr(m, "check_engines", None) is not None for m in (new, old[0])) else None
 
 
 def post_promotion_check(subset, old, old_version, new, new_version):
     """The service's own guard after any promotion, forced or not. A release ships with its check set (engines with
     recorded histories that it never trained on, release.attach_check_set); the service reruns the release check on
-    it (estimates agree with the previous champion's; band still covers) and, if it fails, rolls the champion back by
-    itself and pushes the event. A release without a check set is checked on the one the replaced release carries;
-    with neither, it is recorded as unchecked and pushed for a person to review, never guessed."""
+    it (estimates agree with the last trusted release's; band still covers) and, if it fails, rolls the champion back
+    to that release by itself and pushes the event. A release without a check set is checked on the one the trusted
+    release carries; with neither, it is recorded as unchecked and pushed for a person to review, never guessed."""
     from pm import release
+    key = (str(registry.STORE), subset)
     record = {"fleet": subset, "from": old_version, "to": new_version, "at": datetime.now().isoformat(timespec="seconds")}
+
+    def unchecked(reason, **more):
+        tag_check(subset, new_version, "unchecked")
+        record.update(more, result=f"unchecked: {reason}")
+        notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
+        _release_checks.append(record)
+
     engines = getattr(new, "check_engines", None)
     if engines is None:
         engines = getattr(old, "check_engines", None)
         record["check_set"] = "the replaced release's"
     if engines is None:
-        record["result"] = "unchecked: neither release carries a check set"
-        _release_checks.append(record)
-        notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
-        return
+        return unchecked("neither release carries a check set")
     try:
         check = release.release_check(new, old, engines)
     except Exception as err:
         try:  # whose fault? the replaced release must still score the same engines before the new one is blamed
             release.served_predictions(old, engines)
         except Exception:
-            record.update(result="unchecked: the check itself could not run", error=str(err)[:300])
-            _release_checks.append(record)
-            notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
-            return
+            return unchecked("the check itself could not run", error=str(err)[:300])
         check = {"passed": False, "error": str(err)[:300]}  # a release that cannot score the check set is broken
     if check.get("near_failure_cycles") == 0:  # no evidence either way: never a pass, never a reason to withdraw
-        record.update(check, result="unchecked: the replaced release sees no near-failure cycles in the check set")
-        _release_checks.append(record)
-        notify("model.unchecked", {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
-        return
+        return unchecked("the replaced release sees no near-failure cycles in the check set", **check)
     record = {**record, "result": "passed" if check["passed"] else "failed", **check}
+    tag_check(subset, new_version, record["result"])
     if check["passed"]:
         _trusted.setdefault(subset, set()).add(new_version)
-    else:
-        client = registry.setup("teliport-pm")
-        if registry.alias_version(client, f"fleet-{subset}", "champion") == new_version:
-            try:
-                _, good = registry.rollback(client, f"fleet-{subset}", "the service's post-promotion check failed")
-                record["rolled_back_to"], event = good, "model.rolled_back"
-                _trusted.setdefault(subset, set()).add(good)  # never judged against the release it replaces
-            except ValueError as err:  # nothing to roll back to: a person must decide, and must hear about it
-                record["rollback_error"], event = str(err), "model.rollback_failed"
-            notify(event, {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL", **record})
+        if _served.get(subset, (None, None))[1] == new_version:  # a later release may already be in service
+            _baseline[key] = (new, new_version)
+        _release_checks.append(record)
+        return
+    _refused.setdefault(key, set()).add(new_version)  # from now on this service answers with the trusted release
+    with _model_lock:
+        if _served.get(subset, (None, None))[1] == new_version:
+            _served[subset] = (old, old_version)
+    wo = {"wo_id": f"fleet-{subset} v{new_version}", "severity": "MODEL"}
+    attempt = 0
+    while True:
+        try:
+            registry.rollback(registry.setup("teliport-pm"), f"fleet-{subset}",
+                              "the service's post-promotion check failed", expect=new_version, to=old_version)
+            record["rolled_back_to"] = old_version
+            _trusted.setdefault(subset, set()).add(old_version)  # never judged against the release it replaces
+            notify("model.rolled_back", {**wo, **record})
+            break
+        except ValueError as err:  # the champion has moved on: nothing to undo
+            record["superseded"] = str(err)
+            tag_check(subset, new_version, "failed")
+            break
+        except Exception as err:  # registry unreachable: the trusted release serves meanwhile; keep trying
+            if attempt == 0:
+                notify("model.rollback_failed", {**wo, **record, "rollback_error": str(err)[:300]})
+            attempt += 1
+            time.sleep(min(30.0, 0.5 * 2 ** min(attempt, 6)))
+        if str(registry.STORE) != key[0]:  # the process was pointed at another registry
+            return
+    _aliases.pop((key[0], subset, "champion"), None)  # re-read: the alias has moved
     _release_checks.append(record)
+    time.sleep(ALIAS_TTL)  # nobody can still hold the old alias: from here a deliberate new promotion is judged afresh
+    _refused[key].discard(new_version)
 
 
 def fleet_names():
@@ -297,7 +431,11 @@ def fleet_names():
         _clients[store] = registry.setup("teliport-pm")
     names, checked = _fleets.get(store, (None, float("-inf")))
     if time.monotonic() - checked >= ALIAS_TTL:
-        onboarded = [m.name[len("fleet-"):] for m in _clients[store].search_registered_models("name LIKE 'fleet-%'")]
+        try:
+            onboarded = [m.name[len("fleet-"):] for m in _clients[store].search_registered_models("name LIKE 'fleet-%'")]
+        except Exception as err:  # registry outage: the fleets known so far
+            registry_unreachable("*", err)
+            onboarded = names or []
         names = list(dict.fromkeys([*SUBSETS, *sorted(onboarded)]))
         _fleets[store] = (names, time.monotonic())
     return names
@@ -433,8 +571,10 @@ def restore():
     for (subset, unit), by_life in lives.items():
         try:
             fleet, version = fleet_model(subset)
-        except HTTPException:  # the fleet is no longer deployed: keep its readings, serve nothing for it
-            continue
+        except HTTPException as err:
+            if err.status_code != 404:  # registry unreachable: fail the start loudly rather than forget live engines
+                raise
+            continue  # the fleet is no longer deployed: keep its readings, serve nothing for it
         for life, history in sorted(by_life.items()):
             stream = EngineStream(fleet, unit)
             state = stream.replay(history)
@@ -521,7 +661,8 @@ def health():
     served = {s: champion_version(s) for s in fleet_names()}
     ages = {s: model_age(s) for s, v in served.items() if v}
     return {"status": "ok", "champion_versions": {s: v for s, v in served.items() if v},
-            "served_models": {s: m.version for s, (m, _) in _served.items()}, "service_code_version": CODE_VERSION,
+            "served_models": {s: m.version for s, (m, _) in _served.items()},
+            "serving_versions": {s: v for s, (_, v) in _served.items()}, "service_code_version": CODE_VERSION,
             "model_age": ages, "stale_models": sorted(s for s, a in ages.items() if a and a["stale"]),
             "live_engines": len(_live), "live_work_orders": len(_live_orders),
             "auth_required": bool(os.environ.get("TELIPORT_API_KEY")), "instance": os.environ.get("TELIPORT_INSTANCE", "")}
@@ -697,19 +838,13 @@ def _stream_reading(subset, unit, reading):
         stream = engine["stream"] = EngineStream(fleet, unit)
         stream.replay(history)
     state = stream.add(reading.model_dump())
-    record(subset, unit, engine["life"], reading.model_dump())
-    shadow = challenger_model(subset)
-    if shadow:  # the challenger sees the same history; its answer is logged, never served
-        challenger, c_version = shadow
-        twin = engine.get("shadow")
-        if twin is None or twin.fleet is not challenger:
-            twin = engine["shadow"] = EngineStream(challenger, unit)
-            twin.replay(stream.rows[:-1])
-        guess = twin.add(reading.model_dump())
-        with _db_lock, telemetry() as con:
-            con.execute("INSERT INTO shadow VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (subset, unit, engine["life"], reading.cycle, version, c_version, state["rul_estimate"],
-                         guess["rul_estimate"], state["level"], guess["level"]))
+    try:
+        record(subset, unit, engine["life"], reading.model_dump())
+    except Exception:  # not stored, so not taken: forget the cycle (agent state included), so it can be sent again
+        history = stream.rows[:-1]
+        engine["stream"] = EngineStream(fleet, unit)
+        engine["stream"].replay(history)
+        raise
     order = live_order(subset, unit, engine["life"], state, version)
     if not order:  # the current call raises nothing, but an order of this life may still be open: it stays open
         base = f"WO-{subset}-{unit:03d}-L{engine['life']}"
@@ -730,6 +865,7 @@ def _stream_reading(subset, unit, reading):
             notify("work_order.escalated", state["work_order"])
         push_safety_events(state["work_order"], reading.cycle)
     engine["state"] = state
+    shadow_score(subset, unit, engine, reading.model_dump(), stream.rows[:-1], state, version)  # last: orders come first
     return {"unit": unit, "life": engine["life"], **state}
 
 

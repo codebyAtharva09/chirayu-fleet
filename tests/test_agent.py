@@ -62,6 +62,23 @@ def test_model_outage_holds_level_and_falls_back_to_the_fixed_interval():
     assert any(r[2].startswith("E3") for r in agent.reviews)
 
 
+def test_a_dead_sensor_bus_is_asked_about_again_and_the_fixed_interval_still_protects_the_engine():
+    agent = TriageAgent(AgentConfig(fixed_interval=100))
+    for cycle in range(96, 102):  # blind from cycle 100: two bad readings change nothing
+        assert step(agent, cycle, data_ok=cycle < 100) == "NORMAL"
+    assert step(agent, 102, data_ok=False) == "HIGH"  # the third in a row, past the service age
+    wo = agent.work_orders[1]
+    assert wo.rule.startswith("R5") and wo.rul_estimate is None and wo.suspected_fault == "unknown"
+    assert wo.top_sensors == [] and "cannot be scored" in wo.problem  # nothing from the untrusted reading is used
+    for cycle in range(103, 145):
+        step(agent, cycle, data_ok=False)
+    assert [c for _, c, r in agent.reviews if r.startswith("E0")] == [100, 120, 140]
+    young = TriageAgent(AgentConfig(fixed_interval=100))
+    for cycle in range(1, 60):
+        assert step(young, cycle, data_ok=False) == "NORMAL"
+    assert not young.work_orders
+
+
 def test_conflicting_or_uncertain_calls_go_to_a_human():
     agent = TriageAgent()
     step(agent, 1, unit=1, rul_hat=110, rul_lo=90, rul_hi=125, health=20.0)  # T² alarming, RUL model calm
@@ -94,7 +111,7 @@ def test_rollback_without_a_previous_version_keeps_the_champion(tmp_path, monkey
         aliases = {"champion": "3"}
         def get_model_version_by_alias(self, name, alias):
             if alias not in self.aliases:
-                raise registry.MlflowException("no alias")
+                raise registry.MlflowException("no alias", error_code=3002)  # INVALID_PARAMETER_VALUE: no such alias
             return type("V", (), {"version": self.aliases[alias]})()
         def set_registered_model_alias(self, *a):
             raise AssertionError("must not move the champion")

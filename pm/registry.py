@@ -70,12 +70,13 @@ def register_bundle(path, name, tags):
     return version
 
 
-def load_fleet(name, alias="champion"):
-    """The FleetModel a registered fleet version serves, and that version's number."""
-    version = alias_version(MlflowClient(), name, alias)
+def load_fleet(name, alias="champion", version=None):
+    """The FleetModel a registered fleet version serves, and that version's number. The alias is resolved once and
+    that version loaded by number, so the model and its label agree even if the alias moves meanwhile."""
+    version = version or alias_version(MlflowClient(), name, alias)
     if version is None:
         return None, None
-    return mlflow.pyfunc.load_model(f"models:/{name}@{alias}").unwrap_python_model().fleet, version
+    return mlflow.pyfunc.load_model(f"models:/{name}/{version}").unwrap_python_model().fleet, version
 
 
 # a LightGBM model's own requirements, stated rather than inferred (inference scans the whole environment)
@@ -94,11 +95,18 @@ def register(model, name, X_example, tags):
     return version
 
 
+NOT_FOUND = ("RESOURCE_DOES_NOT_EXIST", "INVALID_PARAMETER_VALUE")  # MLflow's codes for an unknown model / alias
+
+
 def alias_version(client, name, alias):
+    """The version behind an alias, or None if there is none. A registry that cannot be read raises: an outage must
+    never look like 'no model deployed'."""
     try:
         return str(client.get_model_version_by_alias(name, alias).version)
-    except MlflowException:
-        return None
+    except MlflowException as err:
+        if err.error_code in NOT_FOUND:
+            return None
+        raise
 
 
 def promote(client, name, version):
@@ -145,13 +153,17 @@ def model_age(client, name, confirmed_failures=0, alias="champion", now_ms=None)
             "stale": bool(reasons), "reasons": reasons}
 
 
-def rollback(client, name, reason):
-    """Return the champion alias to the previous version and mark the withdrawn one."""
-    bad, good = alias_version(client, name, "champion"), alias_version(client, name, "previous")
+def rollback(client, name, reason, expect=None, to=None):
+    """Return the champion alias to the previous version (or to `to`) and mark the withdrawn one. With `expect`, only
+    if that version is still the champion: a newer promotion is never undone by a verdict on an older one."""
+    bad, good = alias_version(client, name, "champion"), to or alias_version(client, name, "previous")
+    if expect is not None and bad != expect:
+        raise ValueError(f"{name}: champion is v{bad}, not v{expect}; nothing rolled back")
     if good is None or good == bad:
         raise ValueError(f"{name}: no previous version to roll back to (champion v{bad}); keeping the champion")
     client.set_registered_model_alias(name, "champion", good)
-    client.delete_registered_model_alias(name, "previous")
+    if alias_version(client, name, "previous") is not None:
+        client.delete_registered_model_alias(name, "previous")
     client.set_model_version_tag(name, bad, "rolled_back", reason)
     return bad, good
 

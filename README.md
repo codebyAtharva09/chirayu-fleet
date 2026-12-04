@@ -9,7 +9,7 @@
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-88%20passing-brightgreen)
 ![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
 ![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
@@ -91,7 +91,7 @@ flowchart LR
 | CRITICAL | ≤ 20 cycles | P1: remove at next stop, inspect the suspected fault |
 | HIGH | ≤ 40 cycles | P2: shop visit before the deadline, reserve parts |
 | WATCH | T² alarm persistent for 3 cycles | monitor, no order |
-| HUMAN | E0 untrusted data · E1 T²/RUL conflict · E2 band too wide · E3 model unavailable | review queue; fixed-interval fallback during an outage |
+| HUMAN | E0 untrusted data · E1 T²/RUL conflict · E2 band too wide · E3 model unavailable | review queue; age-based order (R5) when an engine past the service age cannot be scored |
 
 The review queue also lists every open order past its deadline (OD), every open order whose engine now reads healthier
 (RV: the model never closes an order) and every uncertain call left undecided for 5 cycles (AP); overdue orders and
@@ -105,7 +105,7 @@ Rules for every work order:
 - **One order per engine**, escalated in place.
 - **Hysteresis**, and only a human closes a CRITICAL order.
 - **Contents:** each order names the sensors driving its estimate, an equipment id and functional location, and a
-  deadline that only moves earlier.
+  deadline (HIGH follows the latest estimate; CRITICAL only moves earlier).
 - **Lifecycle:** open → acknowledged → closed as *repaired* (the engine starts a new life) or *no fault found*. A
   no-fault-found order stays muted unless the engine gets worse, then it is raised again as `-R`.
 
@@ -156,13 +156,14 @@ Other release safeguards:
 - **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine downloads NASA's
-  data, runs the 30 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
-  LightGBM test RMSE 11.04. The other 53 tests need the trained models and run locally after `run_all.py` (all 83
+  data, runs the 31 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
+  LightGBM test RMSE 11.04. The other 57 tests need the trained models and run locally after `run_all.py` (all 88
   pass). Dependabot reports new package versions weekly.
 - **Label delay:** before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
-- **Follows the registry:** the running API picks up a promotion or rollback within 5 seconds.
+- **Follows the registry:** the running API picks up a promotion in about 5 s (5.3 s in the recorded demo); a release that
+  fails its check stops answering at once, and a registry outage leaves the model in memory serving.
 - **Guards its own releases:** when the API first serves a new champion it reruns the release check in the background on the check set the release carries, and rolls the champion back by itself if it fails (`GET /fleets/{fleet}/release-checks`). A background watch re-reads each served champion every 5 s, so this happens even with no traffic; a release without a check set is checked on the one it replaces, or pushed as unchecked for a person. The same guard covers a promotion made while the service was down, a release that crashes the check and one that cannot be loaded.
 
 ## Quick start
@@ -179,7 +180,8 @@ python demo.py --dashboard                                # the whole loop live,
 
 - **The data folder:** `run_all.py` extracts the 12 C-MAPSS files into a folder next to the zip. The other commands
   take that folder, written `../data/CMAPSS` below.
-- **Run time:** a full run takes about 12 minutes on a laptop GPU (RTX 4050). Without a GPU it trains on CPU
+- **Run time:** on a laptop GPU (RTX 4050) the pipeline takes about 11 minutes; `--analysis` adds about 40, served-model
+  retraining about 50, the edge checks about 25 and the tests about 9 (fresh-clone run of 3–4 Dec). Without a GPU it trains on CPU
   automatically, more slowly. The pinned PyTorch 2.6 has no wheels for RTX 50-series GPUs; on those, use the CPU
   path, or install PyTorch 2.7+ with CUDA 12.8 (untested by us).
 - **Reproduction tolerance:** LightGBM, the bands and every decision reproduce exactly. The CNN-GRU part of the blend
@@ -209,7 +211,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 83 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 88 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; `docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip`, then `docker run -p 8000:8000 chirayu-fleet` for the API |
 
 ## What runs

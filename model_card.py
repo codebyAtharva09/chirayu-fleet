@@ -322,14 +322,14 @@ def main():
         "",
         "## Human oversight",
         "- Only a technician closes a CRITICAL work order. The agent routes to a human: untrusted data (E0), T² / RUL "
-        "conflict (E1), band too wide (E2), model unavailable (E3, with a fixed-interval fallback); these wait in the "
+        "conflict (E1), band too wide (E2), model unavailable (E3); an engine that cannot be scored past the service age gets an age-based order (R5); these wait in the "
         "API's review queue with their reason codes, and an untrusted cycle names the sensors that were missing or "
         "implausible.",
         "- Work orders follow a CMMS lifecycle: open → acknowledged → closed with an outcome code (repaired, or no "
         "fault found). A no-fault-found closure keeps the machine monitored and mutes the order unless the machine "
         "gets worse; close-out records (outcome, finding, severity) are kept as feedback for recalibration. Each "
         "order carries an equipment id, a functional location and a deadline (`required_by_cycle`) set from the "
-        "band's lower edge, which only ever moves earlier.",
+        "band's lower edge: a HIGH date follows the latest estimate, a CRITICAL deadline only moves earlier.",
         "- Releases: a new version can score live readings in shadow beside the champion before it serves "
         "anything; after promotion, a canary check on the next failures rolls a worse model back automatically.",
         "",

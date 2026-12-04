@@ -128,7 +128,11 @@ class EngineStream:
         """reading: one cycle as a dict (cycle, op1-op3, s1-s21; a missing sensor is None)."""
         self.rows.append(reading)
         fm = self.fleet
-        df, F, D, pred, lo, hi, ratio, ok, flagged = fm.predict(pd.DataFrame(self.rows), last_only=True, suspects=True)
+        try:
+            df, F, D, pred, lo, hi, ratio, ok, flagged = fm.predict(pd.DataFrame(self.rows), last_only=True, suspects=True)
+        except Exception:
+            self.rows.pop()  # not scored, so not taken: the same cycle can be sent again
+            raise
         self.suspects[int(df["cycle"].iloc[-1])] = flagged[0]
         self.alarm_run = self.alarm_run + 1 if ratio[0] > 1 else 0
         top = list(np.array(fm.prep.sensors)[np.argsort(-fm.health.contributions(D)[0])[:3]])

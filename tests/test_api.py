@@ -773,9 +773,122 @@ def test_a_release_that_cannot_be_loaded_is_withdrawn_and_serving_continues(tmp_
     client, v1, v2 = release_service(tmp_path, monkeypatch, *release_bundles())
     api.fleet_model("FD001")
     real = registry.load_fleet
-    monkeypatch.setattr(registry, "load_fleet", lambda name, alias="champion": (_ for _ in ()).throw(
-        RuntimeError("corrupt bundle")) if registry.alias_version(client, name, alias) == v2 else real(name, alias))
+    monkeypatch.setattr(registry, "load_fleet", lambda name, alias="champion", version=None: (_ for _ in ()).throw(
+        RuntimeError("corrupt bundle")) if version == v2 else real(name, alias, version))
     registry.promote(client, "fleet-FD001", v2)
     assert api.fleet_model("FD001")[1] == v1
     assert registry.alias_version(client, "fleet-FD001", "champion") == v1
     assert api._release_checks[-1]["rolled_back_to"] == v1
+
+
+def test_a_broken_challenger_in_shadow_never_touches_readings_or_orders(tmp_path, monkeypatch):
+    import api
+    from fastapi.testclient import TestClient
+    from pm import registry
+    client, v1, v2 = release_service(tmp_path, monkeypatch, *release_bundles())
+    monkeypatch.setattr(api, "_shadow", {})
+    real, tries = registry.load_fleet, []
+
+    def load(name, alias="champion", version=None):
+        if version == v2:
+            tries.append(version)
+            raise RuntimeError("challenger cannot be loaded")
+        return real(name, alias, version)
+
+    monkeypatch.setattr(registry, "load_fleet", load)
+    registry.set_challenger(client, "fleet-FD001", v2)
+    http = TestClient(api.app)
+    engine, crit = critical_engine()
+    for r in rows(engine):
+        answer = http.post(f"/fleets/FD001/engines/{int(crit['unit'])}/readings", json=r)
+        assert answer.status_code == 200
+    assert answer.json()["work_order"]["severity"] == "CRITICAL"
+    assert tries == [v2]  # not retried on every reading
+    assert sum(e["event"] == "shadow.failed" for e in api._events) == 1
+    monkeypatch.setattr(registry, "load_fleet", real)  # it loads now, but crashes on scoring
+    api._shadow.clear()
+    challenger = api.challenger_model("FD001")[0]
+    monkeypatch.setattr(challenger, "predict", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("cannot score")))
+    for r in rows(engine)[:5]:
+        assert http.post("/fleets/FD001/engines/900/readings", json=r).status_code == 200
+
+
+def test_a_hotfix_promoted_while_a_bad_release_is_being_checked_is_judged_against_the_trusted_one(tmp_path, monkeypatch):
+    import mlflow
+    import api
+    from pm import registry, release
+    good, broken = release_bundles()
+    client, v1, v2 = release_service(tmp_path, monkeypatch, good, broken)
+    with mlflow.start_run():
+        v3 = registry.register_bundle(tmp_path / "good.pkl", "fleet-FD001", {})
+    real, hold = release.release_check, threading.Event()
+
+    def slow(new, old, engines):
+        if getattr(new, "check_engines", None) is None:  # v2, the bad one: its check is still running ...
+            hold.wait(120)
+        return real(new, old, engines)
+
+    monkeypatch.setattr(release, "release_check", slow)
+    api.fleet_model("FD001")
+    registry.promote(client, "fleet-FD001", v2)
+    assert api.fleet_model("FD001")[1] == v2
+    registry.promote(client, "fleet-FD001", v3)  # ... when the hotfix goes live ('previous' is now the bad v2)
+    assert api.fleet_model("FD001")[1] == v3
+    check = wait_for_check(api, v3)
+    assert check["result"] == "passed" and check["from"] == v1
+    hold.set()
+    late = wait_for_check(api, v2)
+    assert late["result"] == "failed" and "superseded" in late and "rolled_back_to" not in late
+    assert api.fleet_model("FD001")[1] == v3 and registry.alias_version(client, "fleet-FD001", "champion") == v3
+    assert v2 not in api._trusted["FD001"]
+    tags = client.get_model_version("fleet-FD001", v2).tags
+    assert tags["service_check"] == "failed"
+    assert api.replaced_release("FD001", api.fleet_model("FD001")[0], v3)[1] == v1  # after a restart too: never against v2
+
+
+def test_a_registry_outage_keeps_serving_and_a_failed_release_is_refused_until_it_can_be_rolled_back(tmp_path, monkeypatch):
+    import api
+    from pm import registry
+    client, v1, v2 = release_service(tmp_path, monkeypatch, *release_bundles())
+    api.fleet_model("FD001")
+    alias, roll = registry.alias_version, registry.rollback
+
+    def down(*a, **k):
+        raise registry.MlflowException("database is locked")
+
+    monkeypatch.setattr(registry, "alias_version", down)
+    for _ in range(3):
+        assert api.fleet_model("FD001")[1] == v1  # in memory: an outage is not 'no model deployed'
+    assert sum(e["event"] == "registry.unreachable" for e in api._events) == 1
+    api._aliases.clear(), api._served.clear()
+    with pytest.raises(api.HTTPException) as err:
+        api.fleet_model("FD001")
+    assert err.value.status_code == 503
+    monkeypatch.setattr(registry, "alias_version", alias)
+    api.fleet_model("FD001")
+    monkeypatch.setattr(registry, "rollback", down)  # readable, but the rollback cannot be written
+    registry.promote(client, "fleet-FD001", v2)
+    api.fleet_model("FD001")
+    for _ in range(240):
+        if any(e["event"] == "model.rollback_failed" for e in api._events):
+            break
+        time.sleep(0.5)
+    assert alias(client, "fleet-FD001", "champion") == v2
+    assert api.fleet_model("FD001")[1] == v1  # the service already answers with the trusted release
+    monkeypatch.setattr(registry, "rollback", roll)
+    assert wait_for_check(api, v2)["rolled_back_to"] == v1
+    assert alias(client, "fleet-FD001", "champion") == v1 and api.fleet_model("FD001")[1] == v1
+
+
+def test_a_reading_that_could_not_be_stored_can_be_sent_again(client, monkeypatch):
+    import api
+    _, test = load_subset(DATA, "FD001")
+    history = rows(test[test["unit"] == 1])[:4]
+    for r in history[:3]:
+        client.post("/fleets/FD001/engines/1/readings", json=r)
+    real = api.record
+    monkeypatch.setattr(api, "record", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        client.post("/fleets/FD001/engines/1/readings", json=history[3])
+    monkeypatch.setattr(api, "record", real)
+    assert client.post("/fleets/FD001/engines/1/readings", json=history[3]).status_code == 200

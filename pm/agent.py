@@ -18,7 +18,10 @@ class AgentConfig:
     conflict_rul: float = 100
     max_width: float = 70         # interval this wide on a HIGH/CRITICAL call -> human
     deescalate_after: int = 5     # consecutive calmer cycles before stepping down a level
-    fixed_interval: float = None  # fallback service age (cycles), used only while the model is unavailable
+    fixed_interval: float = None  # fallback service age (cycles), used only while the engine cannot be scored: no model
+                                  # answer (E3), or untrusted data (E0) for blind_after consecutive cycles
+    blind_after: int = 3
+    review_repeat: int = 20       # an engine still unscored this many cycles after its review is queued again
 
 
 @dataclass
@@ -85,14 +88,20 @@ class TriageAgent:
 
     REVIEW_QUIET = 3  # cycles without an exception before the same exception may be queued again
 
-    def _review(self, unit, cycle, reason):
+    def _review(self, unit, cycle, reason, repeat=False):
         """Queue an exception for a human once per episode, per exception code: two exceptions that hold together (E1
-        and E2) are each queued once, and a code is queued again only after REVIEW_QUIET cycles without it."""
+        and E2) are each queued once, and a code is queued again only after REVIEW_QUIET cycles without it. With
+        `repeat` (an engine that cannot be scored) it is queued again every review_repeat cycles while it lasts."""
         st = self.state[unit]
         code = reason[:2]
         active = st.setdefault("active_reviews", {})
+        queued = st.setdefault("queued_at", {})
         if code not in active:
             self.reviews.append((unit, cycle, reason))
+            queued[code] = int(cycle)
+        elif repeat and int(cycle) - queued[code] >= self.cfg.review_repeat:
+            self.reviews.append((unit, cycle, f"{reason} (unresolved, cycle {int(cycle)})"))
+            queued[code] = int(cycle)
         active[code] = int(cycle)
 
     def step(self, unit, cycle, rul_hat, rul_lo, rul_hi, health, alarm, top_sensors=(), fault=None, data_ok=True):
@@ -102,16 +111,21 @@ class TriageAgent:
         active = st.get("active_reviews", {})
         for code in [k for k, last in active.items() if int(cycle) - last > self.REVIEW_QUIET]:
             del active[code]  # quiet long enough: the episode is over
-        if not data_ok:  # untrustworthy input: never act on it automatically, hold the current level
-            self._review(unit, cycle, "E0 data-quality check failed")
-            return st["level"]
-        if rul_hat is None:  # model outage: hold the level; the fixed-interval schedule still protects old engines
-            self._review(unit, cycle, "E3 model unavailable")
-            if c.fixed_interval and cycle >= c.fixed_interval and LEVELS.index(st["level"]) < LEVELS.index("HIGH"):
+        if not data_ok or rul_hat is None:
+            # untrustworthy input is never acted on and an outage gives nothing to act on: the level is held and a
+            # person is asked. The engine's age needs neither, so the fixed-interval schedule still protects old engines.
+            st["blind"] = st.get("blind", 0) + 1
+            self._review(unit, cycle, "E0 data-quality check failed" if not data_ok else "E3 model unavailable",
+                         repeat=True)
+            waited = data_ok or st["blind"] >= c.blind_after  # a few bad readings are normal; a dead bus is not
+            if (c.fixed_interval and waited and cycle >= c.fixed_interval
+                    and LEVELS.index(st["level"]) < LEVELS.index("HIGH")):
                 st["level"], st["calm"] = "HIGH", 0
+                score, sensors, cause = (health, top_sensors, fault) if data_ok else (0.0, (), None)  # nothing untrusted
                 self._upsert(unit, cycle, "HIGH", f"R5 fixed-interval fallback at {c.fixed_interval:g} cycles",
-                             None, None, None, health, top_sensors, fault)
+                             None, None, None, score, sensors, cause)
             return st["level"]
+        st["blind"] = 0
         level, rule = self.classify(rul_lo, alarm)
         self.stats["cycles"] += 1
         if level != st.get("raw", "NORMAL"):
@@ -190,7 +204,8 @@ class TriageAgent:
         wo.health_score = round(float(health), 2)
         wo.top_sensors = list(top_sensors)
         wo.suspected_fault = fault or wo.suspected_fault
-        wo.problem = f"{wo.suspected_fault} degradation (predicted)"
+        wo.problem = (f"{wo.suspected_fault} degradation (predicted)" if estimate is not None or wo.rul_estimate is not None
+                      else "fixed-interval service due: the engine cannot be scored")
 
     def export(self):
         return [asdict(w) for w in self.work_orders.values()]

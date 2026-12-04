@@ -133,7 +133,7 @@ def readings(test, unit):
 def wait_for_champion(api, fleet, version, limit=30):
     t0 = time.perf_counter()
     while time.perf_counter() - t0 < limit:
-        if api.get("/health")["champion_versions"].get(fleet) == version:
+        if api.get("/health")["serving_versions"].get(fleet) == version:
             return time.perf_counter() - t0
         time.sleep(0.25)
     raise DemoFailed(f"the API never served {fleet} v{version}")
@@ -302,7 +302,7 @@ def main():
             f"difference {shadow['mean_abs_rul_difference']} cycles; nothing it says is served")
         registry.promote(client, "fleet-FD001", new)
         timings["promotion -> API serving it (s)"] = wait_for_champion(api, "FD001", new)
-        say(f"fleet-FD001 v{before} -> v{new}: the running API switched in {timings['promotion -> API serving it (s)']:.1f} s; "
+        say(f"fleet-FD001 v{before} -> v{new}: the running API answers with it after {timings['promotion -> API serving it (s)']:.1f} s; "
             "open work orders are carried over, never weakened")
         api.post(f"/fleets/FD001/engines/{u}/readings", readings(b_tr.assign(rul=0), u)[len(new_rows)])  # served by v{new}
         for _ in range(240):  # the service checks every version it has not served before, on the release's check set
@@ -324,8 +324,7 @@ def main():
         registry.promote(client, "fleet-FD001", bad)  # an operator bypasses the release check
         timings["broken release -> API serving it (s)"] = wait_for_champion(api, "FD001", bad)  # it really goes live
         t_bad = time.perf_counter()
-        # nothing here checks or rolls back: the next reading makes the service load v{bad}, and the service itself
-        # reruns the release check on the release's check set and rolls it back
+        # nothing here checks or rolls back: the service has loaded v{bad} by itself, and it reruns the release check on the release's check set and rolls it back
         api.post(f"/fleets/FD001/engines/{u}/readings", readings(b_tr.assign(rul=0), u)[len(new_rows) + 1])
         check = None
         for _ in range(240):
