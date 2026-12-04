@@ -401,7 +401,8 @@ def test_model_age_flags_a_champion_due_for_revalidation(client, monkeypatch):
     store = {f"WO-FD001-{u:03d}-L1": {"outcome": "repaired", "closed_at": now} for u in range(1, 4)}
     store["WO-FD001-004-L1"] = {"outcome": "no_fault_found", "closed_at": now}   # a false alarm is not a label
     store["WO-FD002-001-L1"] = {"outcome": "repaired", "closed_at": now}          # another fleet
-    api.CLOSURES.write_text(_json.dumps(store))
+    with api._store_lock:
+        api.write_store(api.CLOSURES, store)
     monkeypatch.setattr(registry, "REVALIDATE_AFTER_FAILURES", 3)
     due = client.get("/fleets/FD001/model-age").json()
     assert due["confirmed_failures_since"] == 3 and due["stale"] and "re-gate" in due["reasons"][0]
@@ -728,8 +729,9 @@ def test_an_operator_going_back_to_an_older_release_is_not_overruled(tmp_path, m
     registry.promote(client, "fleet-FD001", v2)
     registry.promote(client, "fleet-FD001", v1)  # 'previous' is now the broken v2
     assert api.fleet_model("FD001")[1] == v1
-    time.sleep(5)
-    assert not api._release_checks and registry.alias_version(client, "fleet-FD001", "champion") == v1
+    time.sleep(5)  # neither has a service record: no verdict, a person is told
+    assert [r["result"].split(":")[0] for r in api._release_checks] == ["unchecked"]
+    assert registry.alias_version(client, "fleet-FD001", "champion") == v1
 
 
 def test_a_check_without_near_failure_cycles_is_no_evidence():
@@ -892,3 +894,104 @@ def test_a_reading_that_could_not_be_stored_can_be_sent_again(client, monkeypatc
         client.post("/fleets/FD001/engines/1/readings", json=history[3])
     monkeypatch.setattr(api, "record", real)
     assert client.post("/fleets/FD001/engines/1/readings", json=history[3]).status_code == 200
+
+
+def test_an_older_release_that_never_served_is_checked_when_forced_live(tmp_path, monkeypatch):
+    """A lower version number is no proof of a service record: v2 (broken, never served) forced live after v3."""
+    import mlflow
+    import api
+    from pm import registry
+    good, broken = release_bundles()
+    client, v1, v2 = release_service(tmp_path, monkeypatch, good, broken)
+    with mlflow.start_run():
+        v3 = registry.register_bundle(tmp_path / "good.pkl", "fleet-FD001", {})
+    api.fleet_model("FD001")
+    registry.promote(client, "fleet-FD001", v3)
+    api.fleet_model("FD001")
+    assert wait_for_check(api, v3)["result"] == "passed"
+    registry.promote(client, "fleet-FD001", v2)
+    api.fleet_model("FD001")
+    check = wait_for_check(api, v2)
+    assert check["result"] == "failed" and check["rolled_back_to"] == v3
+    registry.promote(client, "fleet-FD001", v1)  # v1 did serve cleanly: an operator may go back to it
+    assert api.fleet_model("FD001")[1] == v1 and v1 in api._trusted["FD001"]
+    assert not [r for r in api._release_checks if r["to"] == v1]
+
+
+def test_closing_an_order_waits_for_the_reading_in_flight(client, monkeypatch):
+    """A repair booked while a reading is being scored: the reading belongs to the old life, the next one to the new."""
+    import api
+    engine, crit = critical_engine()
+    unit, history = int(crit["unit"]), rows(engine)
+    for r in history[:-1]:
+        state = client.post(f"/fleets/FD001/engines/{unit}/readings", json=r).json()
+    wo = state["work_order"]["wo_id"]
+    real, scoring = api.EngineStream.add, threading.Event()
+
+    def slow(self, reading):
+        scoring.set()
+        time.sleep(1.0)
+        return real(self, reading)
+
+    monkeypatch.setattr(api.EngineStream, "add", slow)
+    answers = []
+    reader = threading.Thread(target=lambda: answers.append(
+        client.post(f"/fleets/FD001/engines/{unit}/readings", json=history[-1]).json()))
+    reader.start()
+    assert scoring.wait(30)
+    client.post(f"/work-orders/{wo}/close", json={"technician": "t", "finding": "f", "outcome": "repaired"})
+    reader.join(60)
+    monkeypatch.setattr(api.EngineStream, "add", real)
+    assert answers[0]["life"] == 1
+    stored = api.telemetry().execute("SELECT DISTINCT life FROM readings WHERE unit = ?", (unit,)).fetchall()
+    assert stored == [(1,)] and not [w for w in api._live_orders if w.endswith("-L2")]
+    assert client.post(f"/fleets/FD001/engines/{unit}/readings", json=history[0]).json()["life"] == 2
+
+
+def test_closing_a_snapshot_order_never_silences_the_live_engine(client):
+    import api
+    engine, crit = critical_engine()
+    unit = int(crit["unit"])
+    snap = [w for w in client.get("/fleets/FD001/work-orders").json() if w["unit"] == unit][0]["wo_id"]
+    assert snap.startswith("SNAP-")
+    client.post(f"/work-orders/{snap}/close", json={"technician": "t", "finding": "f", "outcome": "repaired"})
+    for r in rows(engine):
+        state = client.post(f"/fleets/FD001/engines/{unit}/readings", json=r).json()
+    assert state["work_order"]["severity"] == "CRITICAL" and state["work_order"]["status"] == "open"
+    assert any(e["event"] == "work_order.opened" for e in api._events)
+
+
+def test_closures_survive_concurrent_readers(client):
+    import api
+    errors, stop = [], threading.Event()
+
+    def read():
+        while not stop.is_set():
+            try:
+                api.closures()
+            except Exception as err:
+                errors.append(err)
+
+    readers = [threading.Thread(target=read) for _ in range(4)]
+    for r in readers:
+        r.start()
+    for i in range(60):
+        with api._store_lock:
+            api.write_store(api.CLOSURES, {**api.closures(), f"WO-{i}": {"outcome": "repaired"}})
+    stop.set()
+    for r in readers:
+        r.join()
+    assert not errors and len(json.loads(api.CLOSURES.read_text())) == 60
+
+
+def test_an_approval_hold_survives_a_model_switch():
+    from api import carry_forward
+    held = "E2 interval too wide for an automatic call (cycle 100)"
+    before = {"severity": "CRITICAL", "required_by_cycle": 150, "opened_cycle": 90, "registry_version": "1", "history": [],
+              "approval_required": held, "approval_severity": "CRITICAL"}
+    switched = {**before, "registry_version": "2", "approval_required": ""}
+    assert carry_forward(before, switched, 110)["approval_required"] == held  # a surer model does not lift the hold
+    again = {**switched, "approval_required": held.replace("100", "104")}
+    assert carry_forward(before, again, 110)["approval_required"] == held     # the same question: a decision on it stands
+    other = {**switched, "approval_required": "E1 health alarm contradicts RUL model (cycle 110)"}
+    assert carry_forward(before, other, 110)["approval_required"].startswith("E1")

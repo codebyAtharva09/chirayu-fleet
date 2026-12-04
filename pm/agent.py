@@ -51,7 +51,7 @@ class WorkOrder:
     problem: str = ""
     cause: str = "suspected; to be confirmed at inspection"
     # set when the call behind the order was too uncertain (E2) or contradicted (E1): the order is a
-    # recommendation that an engineer must approve (acknowledge) before it is executed
+    # recommendation that an engineer must approve before it is executed
     approval_required: str = ""
     # cycles past the deadline while the order is still open: the deadline never moves later, so an order nobody
     # has acted on shows how late it is instead of a fresh deadline

@@ -114,6 +114,8 @@ _store_lock = threading.RLock()  # read-modify-write of the closure / acknowledg
 _trusted = {}  # fleet -> versions that served without failing the post-promotion check
 _baseline = {}  # (store, fleet) -> (FleetModel, version): the last trusted release; every new one is judged against it
 _refused = {}  # (store, fleet) -> versions that failed the check while the registry could not be moved off them yet
+_load_failed = {}  # (store, fleet, version) -> when it last failed to load with nothing to roll back to
+LOAD_RETRY = 30.0  # seconds before that is tried again
 SHADOW_RETRY = 300.0  # seconds before a challenger that failed is tried again
 _release_checks = deque(maxlen=100)  # the service's own post-promotion checks, newest last
 _pushed = set()  # (event, wo_id, detail) already pushed: once each per process (a restart may push one again)
@@ -200,7 +202,7 @@ def shadow_score(subset, unit, engine, reading, history, state, version):
             return
         challenger, c_version = shadow
         twin = engine.get("shadow")
-        if twin is None or twin.fleet is not challenger:
+        if twin is None or twin.fleet is not challenger or len(twin.rows) != len(history):  # a gap: rebuilt, never scored over
             twin = engine["shadow"] = EngineStream(challenger, unit)
             twin.replay(history)
         guess = twin.add(reading)
@@ -243,6 +245,11 @@ def adopt(subset, version):
     if baseline and version in _refused.get(key, ()):  # failed its check; the registry will follow when it is back
         _served[subset] = baseline
         return baseline
+    failed = _load_failed.get((*key, version), float("-inf"))
+    if time.monotonic() - failed < LOAD_RETRY:  # neither it nor the release before it loads: not retried on every reading
+        if baseline:
+            return baseline
+        raise HTTPException(503, f"no loadable model for {subset}; retry")
     registry.setup("teliport-pm")  # point model loading at the current store (rare: only on a new version)
     try:
         loaded = registry.load_fleet(f"fleet-{subset}", version=version)
@@ -251,10 +258,19 @@ def adopt(subset, version):
     _served[subset] = loaded
     trusted = _trusted.setdefault(subset, set())
     old = baseline or replaced_release(subset, loaded[0], version)  # at start-up: checked against what it replaced
-    if old is None or version in trusted or restored(subset, old[1], version):
-        trusted.add(version)  # nothing to compare with, or it already served cleanly
+    tags = version_tags(subset, version)
+    older = old is not None and int(version) < int(old[1]) and not suspect(tags)
+    if older and baseline is None and tags.get("service_check") not in CLEAN:
+        # just started, and neither release is known to have served cleanly: no verdict is possible, a person is told
+        record = {"fleet": subset, "from": old[1], "to": version, "at": datetime.now().isoformat(timespec="seconds"),
+                  "result": "unchecked: an earlier release was promoted back and neither has a service record"}
+        _release_checks.append(record)
+        notify("model.unchecked", {"wo_id": f"fleet-{subset} v{version}", "severity": "MODEL", **record})
+        old = None
+    if old is None or version in trusted or (older and tags.get("service_check") in CLEAN):
+        trusted.add(version)  # nothing to compare with, or it already served cleanly (an operator went back to it)
         _baseline[key] = loaded
-        if old is None and "service_check" not in version_tags(subset, version):
+        if old is None and "service_check" not in tags:
             tag_check(subset, version, "served")  # the first release here: the reference a later restart can fall back to
     else:
         _baseline[key] = old
@@ -278,17 +294,14 @@ def version_tags(subset, version):
         return _clients[str(registry.STORE)].get_model_version(f"fleet-{subset}", version).tags
     except Exception as err:
         registry_unreachable(subset, err)
-        return {}
+        return {"service_check": "unreadable"}
+
+
+CLEAN = ("passed", "served")  # the service_check tags of a release that served cleanly
 
 
 def suspect(tags):
-    return "rolled_back" in tags or tags.get("service_check") in ("pending", "failed")
-
-
-def restored(subset, old_version, version):
-    """An operator went back to an earlier release: it must not be judged against the one it was brought back to
-    replace. A release this registry has already withdrawn gets no such trust."""
-    return int(version) < int(old_version) and "rolled_back" not in version_tags(subset, version)
+    return "rolled_back" in tags or tags.get("service_check") in ("pending", "failed", "unreadable")
 
 
 def withdraw_unloadable(subset, version, good, err):
@@ -296,13 +309,15 @@ def withdraw_unloadable(subset, version, good, err):
     loads, roll back to it and keep serving. If neither loads the fault is not the release's: nothing is withdrawn, and
     the model in memory keeps serving (with none, the error is raised)."""
     name = f"fleet-{subset}"
+    target = good[1] if good else reference_version(subset, version)
     try:
-        reloaded = registry.load_fleet(name, alias="previous", version=good and good[1])
+        reloaded = registry.load_fleet(name, version=target) if target else (None, None)
     except Exception:
         reloaded = (None, None)
     if reloaded[0] is None:
+        _load_failed[(str(registry.STORE), subset, version)] = time.monotonic()
         if good is None:
-            raise err
+            raise HTTPException(503, f"no loadable model for {subset}: {str(err)[:200]}") from err
         key = ("model.load_failed", str(registry.STORE), subset, version)
         with _store_lock:
             first = key not in _pushed
@@ -327,10 +342,9 @@ def withdraw_unloadable(subset, version, good, err):
     return good
 
 
-def replaced_release(subset, new, version):
+def reference_version(subset, version):
     """At start-up: the release the champion replaced (the registry's 'previous'; a rollback clears that alias). If that
-    one failed its own check or never finished it, the newest earlier release that served cleanly. None when there is no such release or neither
-    side carries a check set."""
+    one failed its own check or never finished it, the newest earlier release that served cleanly. None if neither."""
     previous = champion_version(subset, "previous")
     if previous is None or previous == version:
         return None
@@ -342,9 +356,15 @@ def replaced_release(subset, new, version):
             return None
         good = [int(v.version) for v in found if v.tags.get("service_check") in ("passed", "served") and "rolled_back" not in v.tags
                 and int(v.version) < int(version)]
-        if not good:
-            return None
-        previous = str(max(good))
+        return str(max(good)) if good else None
+    return previous
+
+
+def replaced_release(subset, new, version):
+    """At start-up: that release, loaded, or None when there is none or neither side carries a check set."""
+    previous = reference_version(subset, version)
+    if previous is None:
+        return None
     try:
         old = registry.load_fleet(f"fleet-{subset}", version=previous)
     except Exception:  # an unreadable old release must not stop the service from starting
@@ -451,13 +471,22 @@ def artifacts_of(subset):
     return ARTIFACTS if subset in SUBSETS else ARTIFACTS / "fleets" / subset
 
 
+_stores = {}  # store file -> its content: the file is read once and then only written, so a reader never meets a writer
+
+
+def read_store(path):
+    with _store_lock:
+        if path not in _stores:
+            _stores[path] = json.loads(path.read_text()) if path.exists() else {}
+        return dict(_stores[path])
+
+
 def closures():
-    return json.loads(CLOSURES.read_text()) if CLOSURES.exists() else {}
+    return read_store(CLOSURES)
 
 
 def acknowledgements():
-    path = CLOSURES.with_name("acknowledgements.json")
-    return json.loads(path.read_text()) if path.exists() else {}
+    return read_store(CLOSURES.with_name("acknowledgements.json"))
 
 
 def telemetry():
@@ -540,7 +569,12 @@ def carry_forward(before, order, cycle):
         for key in ("severity", "priority", "action", "rule", "problem", "required_by_cycle", "due_in_cycles",
                     "approval_required"):
             out[key] = before.get(key)
-    elif order["severity"] == before["severity"] == "CRITICAL":
+    elif before.get("approval_required") and (not order.get("approval_required") or (
+            order["severity"] == before["severity"] and order["approval_required"][:2] == before["approval_required"][:2])):
+        # a hold survives a model that is surer of itself, and the same question is not asked twice: only a higher
+        # severity or a different reason asks the engineer again
+        out["approval_required"], out["approval_severity"] = before["approval_required"], before.get("approval_severity", "")
+    if order["severity"] == before["severity"] == "CRITICAL":
         out["required_by_cycle"] = min(before["required_by_cycle"], order["required_by_cycle"])
     if out["severity"] == "CRITICAL" and out.get("required_by_cycle") is not None:
         out["overdue_by"] = max(0, int(cycle) - int(out["required_by_cycle"]))
@@ -599,11 +633,21 @@ def save_closure(wo, closure):
 
 
 def write_store(path, store):
-    """Write to a temporary file, then replace: a reader never sees a half-written file."""
+    """Write to a temporary file, then replace (a crash never leaves half a file); callers hold _store_lock. The copy in
+    memory changes only once the file is written. On Windows another program holding the file (a virus scanner, a
+    backup) refuses the replace for a moment, so it is retried."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(store, indent=2))
-    os.replace(tmp, path)
+    for attempt in range(20):
+        try:
+            os.replace(tmp, path)
+            break
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
+    _stores[path] = dict(store)
 
 
 def with_status(wo):
@@ -621,11 +665,14 @@ def with_status(wo):
             "closure": closed.get(wo["wo_id"]), "approval": approved.get(wo["wo_id"])}
 
 
+SNAPSHOT = "SNAP-"  # prefix of the pipeline's own orders: closing one never touches the live engine of the same number
+
+
 def snapshot_orders(subset):
     path = artifacts_of(subset) / f"work_orders_{subset}.json"
     if not path.exists():
         raise HTTPException(404, f"no work orders for {subset}; run the pipeline first")
-    return [with_status(wo) for wo in json.loads(path.read_text())]
+    return [with_status({**wo, "wo_id": SNAPSHOT + wo["wo_id"]}) for wo in json.loads(path.read_text())]
 
 
 def wanted(wo, status):
@@ -745,8 +792,7 @@ class Approval(BaseModel):
 
 
 def approvals():
-    path = CLOSURES.with_name("approvals.json")
-    return json.loads(path.read_text()) if path.exists() else {}
+    return read_store(CLOSURES.with_name("approvals.json"))
 
 
 @app.post("/work-orders/{wo_id}/approve")
@@ -777,6 +823,14 @@ def close_work_order(wo_id: str, closure: Closure):
     """A technician closes the order with an outcome code. "repaired" marks a streamed engine serviced: its
     next readings start a new life with a fresh history, as after an overhaul. "no_fault_found" leaves the
     engine in service and monitored; its order stays muted unless the engine gets worse."""
+    wo = find(wo_id)
+    if wo_id not in _live_orders:
+        return _close(wo_id, closure)
+    with engine_lock(wo["fleet"], wo["unit"]):  # never between a reading's scoring and its storing
+        return _close(wo_id, closure)
+
+
+def _close(wo_id, closure):
     with _store_lock:  # status read and closure written together: a concurrent approve or close cannot interleave
         wo = find(wo_id)
         if wo["status"] == "closed":
@@ -785,8 +839,9 @@ def close_work_order(wo_id: str, closure: Closure):
             raise HTTPException(409, f"{wo_id} needs an engineer's decision first (POST /work-orders/{wo_id}/approve)")
         save_closure(wo, closure)
     if wo_id in _live_orders and closure.outcome == "repaired":
-        engine = _live[(_live_orders[wo_id]["fleet"], wo["unit"])]
-        engine.update(life=engine["life"] + 1, stream=None, state=None, shadow=None)
+        engine = _live.get((wo["fleet"], wo["unit"]))
+        if engine and engine["life"] == wo.get("life", engine["life"]):  # an order of an earlier life ends nothing
+            engine.update(life=engine["life"] + 1, stream=None, state=None, shadow=None)
     closed = find(wo_id)
     notify("work_order.closed", closed)
     return closed
@@ -850,14 +905,16 @@ def _stream_reading(subset, unit, reading):
         base = f"WO-{subset}-{unit:03d}-L{engine['life']}"
         prior = next((_live_orders[base + s] for s in reversed(REOPEN_SUFFIXES) if base + s in _live_orders), None)
         if prior and prior["wo_id"] not in closures():
-            order = {**prior, "registry_version": version, "history": [], "rul_estimate": state["rul_estimate"]}
+            order = {**prior, "registry_version": version, "history": [], "rul_estimate": state["rul_estimate"],
+                     "rul_interval_90": state["rul_interval_90"], "health_score": state.get("health_score", prior.get("health_score")),
+                     "due_in_cycles": max(0, int(prior["required_by_cycle"]) - int(reading.cycle))}
     if order and order["wo_id"] in closures():  # closed as no fault found: muted, kept as it was closed
         state["work_order"] = with_status(_live_orders.get(order["wo_id"], order))
     elif order:
         before = _live_orders.get(order["wo_id"])
         order = carry_forward(before, order, reading.cycle)
+        save_order(order)  # first: an order that could not be stored is opened (and pushed) again by the next reading
         _live_orders[order["wo_id"]] = order
-        save_order(order)
         state["work_order"] = with_status(order)
         if before is None:
             notify("work_order.opened", state["work_order"])
