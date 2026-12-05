@@ -146,7 +146,6 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 
 /* ---------- 0. welcome ---------- */
 
-const NEAR = Object.values(results.fleets).reduce((a, f) => [a[0] + f.critical_recall[0], a[1] + f.critical_recall[1]], [0, 0]);
 const HOW = [
   ["Sensors", "21 sensors and 3 settings per cycle"],
   ["Predict", "remaining life with a 90% range"],
@@ -177,7 +176,7 @@ function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (i
 
     <div className="big-numbers">
       <Panel className="big"><b>{orders.length}</b><h3>work orders, no person assigning them</h3><p>Opened and escalated by the agent across the 100 FD001 test engines.</p></Panel>
-      <Panel className="big"><b>{NEAR[0]}/{NEAR[1]}</b><h3>engines near failure already CRITICAL</h3><p>Every test engine within 15 cycles of failure, across all four NASA fleets.</p></Panel>
+      <Panel className="big"><b>{results.near_failure_in_time[0]}/{results.near_failure_in_time[1]}</b><h3>engines near failure called CRITICAL in time</h3><p>Every test engine whose record ends within 20 cycles of failure, across all four NASA fleets.</p></Panel>
       <Panel className="big"><b>32–33%</b><h3>lower modelled maintenance cost</h3><p>Than the best fixed-interval schedule, even one chosen with hindsight. A scenario, not a measured saving.</p></Panel>
     </div>
 
@@ -439,16 +438,16 @@ function MLOps() {
   const top = Object.entries(D.top_drifted).sort((a, b) => b[1] - a[1]);
   const steps = [
     { n: "Drift", v: `${Math.round(D.trigger.drifted_feature_share * 100)}% of features drifted`, s: `limit ${Math.round(D.trigger.thresholds.drifted_feature_share * 100)}%; error ×${D.trigger.error_ratio.toFixed(2)} (limit ×${D.trigger.thresholds.error_ratio})` },
-    { n: "Retrain", v: `${D.flow_engines.incoming_train} new run-to-failure engines`, s: `challenger is registry version ${D.registry.challenger}` },
+    { n: "Retrain", v: `${D.flow_engines.incoming_train} new run-to-failure engines`, s: `refit to promotion in ${Math.round(D.timings_seconds.retrain_to_promotion)} s` },
     { n: "Gate", v: `new fleet ${D.gate.FD003_held_out.champion.toFixed(1)} → ${D.gate.FD003_held_out.challenger.toFixed(1)}`, s: `old fleet ${D.gate.FD001_held_out.champion.toFixed(1)} → ${D.gate.FD001_held_out.challenger.toFixed(1)}; must win on both` },
     { n: "Promote", v: `champion label → version ${D.registry.champion_after_flow}`, s: `version ${D.registry.start} kept as "previous"` },
     { n: "Canary", v: `${D.post_deployment.previous.toFixed(1)} old vs ${D.post_deployment.new_champion.toFixed(1)} new`, s: `next ${D.flow_engines.incoming_post} failures · ${D.post_deployment.passed ? "kept" : "rolled back"}` },
-    { n: "Rollback drill", v: `broken model ${D.release_drill.new_champion.toFixed(1)}`, s: D.release_drill.rolled_back ? "rolled back automatically once labels arrived" : "not rolled back" },
+    { n: "Rollback drill", v: `broken release: estimates agree ${Math.round(D.release_drill.agreement * 100)}%`, s: D.release_drill.rolled_back ? `rolled back by the service itself in ${D.release_drill.seconds_to_rollback} s, no labels needed` : "not rolled back" },
   ];
   const t3 = D.test_confirmation_after_decision.FD003_test;
   return <>
     <div className="page-heading">
-      <div><div className="eyebrow">Model governance · scenario</div><h1>Self-healing MLOps</h1><p>A model trained on FD001 meets FD003 engines, which have a second fault mode. Nobody starts the loop.</p></div>
+      <div><div className="eyebrow">Model governance · scenario</div><h1>Self-healing MLOps</h1><p>The served FD001 model meets FD003 engines, which have a second fault mode. Nobody starts the loop: the same run the deck reports.</p></div>
       <div className="model-status"><i /><span><b>FD003 test error {t3.initial.toFixed(1)} → {t3.in_service.toFixed(1)}</b><small>official test RMSE, before and after the loop</small></span></div>
     </div>
 

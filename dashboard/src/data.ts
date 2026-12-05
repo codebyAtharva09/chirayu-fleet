@@ -70,6 +70,7 @@ export interface FleetResult {
 }
 
 export interface Results {
+  near_failure_in_time: [number, number];
   fleets: Record<string, FleetResult>;
   cost: { ratio: number; fixed: number; agent: number; threshold: number };
   sensors: Record<string, { kept: string[]; dropped: string[] }>;
@@ -82,9 +83,9 @@ export interface Results {
     trigger: { drifted_feature_share: number; error_ratio: number; thresholds: { drifted_feature_share: number; error_ratio: number }; fired: boolean };
     gate: Record<string, { champion: number; challenger: number }>;
     post_deployment: { new_champion: number; previous: number; passed: boolean };
-    release_drill: { new_champion: number; previous: number; rolled_back: boolean };
-    timings_seconds: { trigger_to_new_champion: number; bad_release_to_rollback: number };
-    flow_engines: { incoming_train: number; incoming_gate: number; reference_gate: number; incoming_post: number };
+    release_drill: { defect: string; rolled_back: boolean; agreement: number; seconds_to_rollback: string };
+    timings_seconds: { retrain_to_promotion: number };
+    flow_engines: { incoming_train: number; incoming_gate: number; reference_guard: number; incoming_post: number };
     registry: { start: string; challenger: string; drill: string; champion_after_flow: string };
     top_drifted: Record<string, number>;
     test_confirmation_after_decision: Record<string, { initial: number; in_service: number }>;
