@@ -17,3 +17,6 @@ inbox/
 # Local settings and secrets
 .env
 .venv/
+
+# NASA C-MAPSS (public data) kept so CI does not depend on NASA's download link
+!data/CMAPSSData.zip

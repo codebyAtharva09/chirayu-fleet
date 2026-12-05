@@ -155,8 +155,8 @@ protocol, against the strongest fixed baseline there is.
 Other release safeguards:
 - **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
-- **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine downloads NASA's
-  data, runs the 31 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
+- **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine takes NASA's
+  data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 31 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
   LightGBM test RMSE 11.04. The other 62 tests need the trained models and run locally after `run_all.py` (all 93
   pass). Dependabot reports new package versions weekly.
 - **Label delay:** before the new engines fail, their error is estimated without labels; under a new fault mode that

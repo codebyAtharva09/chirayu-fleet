@@ -21,11 +21,11 @@ jobs:
         run: |
           pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
-      - name: Download NASA C-MAPSS (NASA PCoE data repository)
+      - name: NASA C-MAPSS (copy kept in the repository; NASA's download link answers 403 since 1 Dec 2026)
         run: |
+          echo "74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f  data/CMAPSSData.zip" | sha256sum -c -
           mkdir -p ../data
-          curl -sSfL -o ../data/CMAPSSData.zip \
-            "https://phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip"
+          cp data/CMAPSSData.zip ../data/CMAPSSData.zip
           python -c "from pathlib import Path; import run_all; print(run_all.unpack(Path('../data/CMAPSSData.zip').resolve()))"
           mv ../data/CMAPSSData ../data/CMAPSS
           ls ../data/CMAPSS
