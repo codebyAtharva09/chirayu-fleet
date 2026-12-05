@@ -1,7 +1,7 @@
 # Self-Healing Fleet (Chirayu): API, dashboard and pipeline in one CPU image.
 #   docker build -t chirayu-fleet .
-#   docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip
-#   docker run --rm -p 8000:8000 chirayu-fleet                     # maintenance API (after a pipeline run)
+#   docker run -p 8000:8000 chirayu-fleet sh -c "python run_all.py --data data/CMAPSSData.zip --skip-tests && uvicorn api:app --host 0.0.0.0 --port 8000"
+#       (pipeline, then the maintenance API, in one container; the image carries the NASA zip)
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1

@@ -24,15 +24,12 @@ jobs:
       - name: NASA C-MAPSS (copy kept in the repository; NASA's download link answers 403 since 1 Dec 2026)
         run: |
           echo "74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f  data/CMAPSSData.zip" | sha256sum -c -
-          mkdir -p ../data
-          cp data/CMAPSSData.zip ../data/CMAPSSData.zip
-          python -c "from pathlib import Path; import run_all; print(run_all.unpack(Path('../data/CMAPSSData.zip').resolve()))"
-          mv ../data/CMAPSSData ../data/CMAPSS
-          ls ../data/CMAPSS
+          python -c "from pathlib import Path; import run_all; print(run_all.unpack(Path('data/CMAPSSData.zip').resolve()))"
+          ls data/CMAPSSData
       - name: Unit and integration tests
         run: python -m pytest -q -rs
       - name: End-to-end smoke run on FD001
-        run: python run_experiments.py --data ../data/CMAPSS --quick --device cpu
+        run: python run_experiments.py --data data/CMAPSSData --quick --device cpu
       - name: The FD001 result is reproduced (LightGBM path, RMSE 11.04)
         run: |
           python -c "import json; r = json.load(open('artifacts/quick/results_quick.json'))['subsets']['FD001']['test']['lgb']['rmse']; print('FD001 LightGBM test RMSE', round(r, 3)); assert abs(r - 11.04) < 0.05, r"

@@ -9,11 +9,13 @@ from .config import COLUMNS
 
 def default_data_dir():
     """Where NASA's C-MAPSS text files are: $TELIPORT_DATA if set (run_all.py sets it to the folder it unpacked),
-    otherwise the first of ../data/CMAPSS, ../data/CMAPSSData or ../data/raw/CMAPSSData that holds them."""
+    otherwise the first of data/CMAPSSData (the repository's own copy, unpacked), ../data/CMAPSS, ../data/CMAPSSData or
+    ../data/raw/CMAPSSData that holds them."""
     if os.environ.get("TELIPORT_DATA"):
         return Path(os.environ["TELIPORT_DATA"])
     base = Path(__file__).resolve().parents[2] / "data"
-    for candidate in (base / "CMAPSS", base / "CMAPSSData", base / "raw" / "CMAPSSData"):
+    for candidate in (Path(__file__).resolve().parents[1] / "data" / "CMAPSSData", base / "CMAPSS", base / "CMAPSSData",
+                      base / "raw" / "CMAPSSData"):
         if (candidate / "train_FD001.txt").exists():
             return candidate
     return base / "CMAPSS"

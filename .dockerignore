@@ -11,3 +11,5 @@ edge/pack_*/
 fleets/compressor_data/
 inbox/
 *.zip
+data/CMAPSSData/
+data/fleets/

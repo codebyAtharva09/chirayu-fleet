@@ -6,4 +6,6 @@ $store = Join-Path $PSScriptRoot ".service"
 New-Item -ItemType Directory -Force $store | Out-Null
 $env:CMMS_STORE = Join-Path $store "closures.json"
 Set-Location $repo
-& "$repo\.venv\Scripts\python.exe" -m uvicorn api:app --host 127.0.0.1 --port 8000
+# the project's virtual environment if there is one, otherwise the python on PATH
+$py = if (Test-Path "$repo\.venv\Scripts\python.exe") { "$repo\.venv\Scripts\python.exe" } else { "python" }
+& $py -m uvicorn api:app --host 127.0.0.1 --port 8000

@@ -21,7 +21,7 @@ from pm.serving import FleetModel  # noqa: E402
 
 def main():
     fm = FleetModel.load(ROOT / "serving" / "COMP.pkl")
-    train, test = load_subset(ROOT.parent / "data" / "fleets" / "COMP", "COMP")
+    train, test = load_subset(ROOT / "data" / "fleets" / "COMP", "COMP")
     truth = pd.read_csv(Path(__file__).with_name("compressor_data") / "compressors_true_failure_modes.csv")
     true = {(r.set, r.unit): r.failure_mode for r in truth.itertuples()}
 

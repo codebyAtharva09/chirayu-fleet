@@ -35,7 +35,7 @@ def test_api_serves_the_onboarded_fleet_like_any_other(tmp_path, monkeypatch):
     client = TestClient(api.app)
     assert "COMP" in client.get("/health").json()["champion_versions"]
 
-    _, test = load_subset(ROOT.parent / "data" / "fleets" / "COMP", "COMP")
+    _, test = load_subset(ROOT / "data" / "fleets" / "COMP", "COMP")
     shipped = pd.read_csv(ROOT / "artifacts" / "fleets" / "COMP" / "test_predictions_COMP.csv").set_index("unit")
     rows = lambda g: [{k: (None if pd.isna(v) else v) for k, v in r.items()}
                       for r in g.drop(columns=["unit", "rul"]).to_dict("records")]

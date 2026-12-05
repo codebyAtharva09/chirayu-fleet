@@ -24,12 +24,13 @@ CAP = 125
 
 
 def default_data_dir():
-    """$TELIPORT_DATA, else the first of ../data/CMAPSS, ../data/CMAPSSData, ../data/raw/CMAPSSData with the files
+    """$TELIPORT_DATA, else the first of data/CMAPSSData, ../data/CMAPSS, ../data/CMAPSSData, ../data/raw/CMAPSSData with the files
     (the same rule as pm/data.py, repeated so this check imports none of the pipeline's code)."""
     if os.environ.get("TELIPORT_DATA"):
         return Path(os.environ["TELIPORT_DATA"])
     base = Path(__file__).resolve().parent.parent / "data"
-    for candidate in (base / "CMAPSS", base / "CMAPSSData", base / "raw" / "CMAPSSData"):
+    for candidate in (Path(__file__).resolve().parent / "data" / "CMAPSSData", base / "CMAPSS", base / "CMAPSSData",
+                      base / "raw" / "CMAPSSData"):
         if (candidate / "train_FD001.txt").exists():
             return candidate
     return base / "CMAPSS"

@@ -7,7 +7,7 @@ A React dashboard for the Chirayu predictive-maintenance system, connected to it
 Two terminals, from this folder:
 
 ```powershell
-.\start-backend.ps1          # the Chirayu API on http://127.0.0.1:8000 (needs the repository's .venv and a pipeline run: python run_all.py --data <CMAPSSData.zip>)
+.\start-backend.ps1          # the Chirayu API on http://127.0.0.1:8000 (after a pipeline run: python run_all.py --data data/CMAPSSData.zip; uses .venv if present, else python on PATH)
 npm install                  # once
 npm run dev                  # the dashboard on http://localhost:5173, with /api passed to the service
 ```

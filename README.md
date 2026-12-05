@@ -52,8 +52,8 @@ sets are used only for scoring.
   with a median lead of 27–31 cycles and 86–88% of useful life used. The 20-cycle threshold was chosen on this replay
   (the cost optimum once a failure costs 30 or more planned visits), so the test-engine result is the independent one.
 - **Modelled maintenance cost: 24–36% lower than the best fixed-interval schedule** for each fleet, even one chosen
-  with hindsight, for failure costs of 5–100 planned visits, with the CRITICAL threshold chosen out of sample (32–33% on
-  the replay where 20 was chosen). It is a scenario under an assumed cost ratio, not a
+  with hindsight, for failure costs of 5–100 planned visits, by the core CRITICAL rule scored out of fold at 20 cycles or at a threshold
+  chosen per fold (32–33% for the full agent on the replay where 20 was chosen; deck Annexure E). It is a scenario under an assumed cost ratio, not a
   measured saving; a pilot measures the real ratio.
 
 **Integrity checks, published with the results:**
@@ -215,7 +215,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
 | `python -m pytest` | 93 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
-| `docker build -t chirayu-fleet .` | CPU image of the whole system; `docker run --rm -v "$PWD/data:/data" chirayu-fleet python run_all.py --data /data/CMAPSSData.zip`, then `docker run -p 8000:8000 chirayu-fleet` for the API |
+| `docker build -t chirayu-fleet .` | CPU image of the whole system; pipeline then API in one container (the image carries the NASA zip): `docker run -p 8000:8000 chirayu-fleet sh -c "python run_all.py --data data/CMAPSSData.zip --skip-tests && uvicorn api:app --host 0.0.0.0 --port 8000"` |
 
 ## What runs
 

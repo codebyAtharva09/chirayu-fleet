@@ -20,3 +20,5 @@ inbox/
 
 # NASA C-MAPSS (public data) kept so CI does not depend on NASA's download link
 !data/CMAPSSData.zip
+data/CMAPSSData/
+data/fleets/

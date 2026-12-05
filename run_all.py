@@ -73,7 +73,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="NASA's CMAPSSData.zip, or a folder with its text files")
     ap.add_argument("--skip-tests", action="store_true")
-    ap.add_argument("--analysis", action="store_true", help="also run the ablations and bootstrap intervals (~5 min)")
+    ap.add_argument("--analysis", action="store_true", help="also run the ablations, bootstrap intervals and validation checks (~40 min on a laptop GPU)")
     ap.add_argument("--fleet-demo", action="store_true",
                     help="also onboard the simulated compressor fleet from its mapping file and run it (~4 min)")
     ap.add_argument("--serve", action="store_true", help="start the maintenance API, the dashboard and the MLflow UI afterwards")
@@ -101,7 +101,7 @@ def main():
     run("model card", [sys.executable, "model_card.py"])
     run("verify headline numbers", [sys.executable, "verify_results.py", "--data", str(data)])
     if args.fleet_demo:  # a second machine type, onboarded with one mapping file and no code changes
-        sim, comp = ROOT / "fleets" / "compressor_data", ROOT.parent / "data" / "fleets" / "COMP"
+        sim, comp = ROOT / "fleets" / "compressor_data", ROOT / "data" / "fleets" / "COMP"
         run("simulate compressor fleet", [sys.executable, "fleets/compressor_sim.py", "--out", str(sim)])
         run("onboard it", [sys.executable, "onboard.py", "--mapping", "fleets/compressor.json",
                            "--train", str(sim / "compressors_train.csv"), "--test", str(sim / "compressors_test.csv"),

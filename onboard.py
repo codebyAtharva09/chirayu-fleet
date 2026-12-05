@@ -5,8 +5,8 @@ dropped by sensor selection.
 
     python onboard.py --mapping fleets/compressor.json --train fleets/compressor_data/compressors_train.csv \
         --test fleets/compressor_data/compressors_test.csv --rul fleets/compressor_data/compressors_rul.csv \
-        --out ../data/fleets/COMP
-    python run_experiments.py --data ../data/fleets/COMP --subsets COMP --out artifacts/fleets/COMP
+        --out data/fleets/COMP
+    python run_experiments.py --data data/fleets/COMP --subsets COMP --out artifacts/fleets/COMP
 """
 import argparse
 import json
