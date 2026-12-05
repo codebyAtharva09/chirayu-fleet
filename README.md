@@ -213,6 +213,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python demo.py --dashboard` | the loop live in about 3 minutes, on scratch copies. Steps: work orders open and escalate; a sensor-bus failure goes to a human; technicians acknowledge and close; a new fleet makes the served model retrain, pass its gate and release check, and score in shadow before the running API switches to it; a broken release forced live is rolled back by the service itself; a restart restores every engine |
 | `uvicorn api:app --port 8000` | maintenance API (docs at `/docs`): streaming readings, automatic work orders with a CMMS lifecycle, human review queue, shadow scoring; restart-safe (every reading and order is stored) |
 | `streamlit run dashboard.py` | technician console, live fleet replay, work orders, engine replay, model health, cost, registry |
+| `dashboard/` (React) | fleet console connected to the API: fleet overview, engine X-ray, technician console, MLOps story, and a live tab that streams NASA test readings to the service (see `dashboard/README.md`) |
 | `python fleet_sim.py --fleet FD001 --engines 5` | telematics simulator that streams engines to the API cycle by cycle |
 | `python served_retrain.py` | the retraining loop on the served `fleet-FD001` bundle through the API, with a label-free release check and a release drill |
 | `python retrain.py --data ../data/CMAPSS --watch inbox` | retraining on arrival: a batch dropped in `inbox/` is contract-checked, then drift → retrain → gate → promote → rollback |
@@ -287,6 +288,7 @@ run_experiments.py  the pipeline; writes artifacts/, serving/ and logs to MLflow
 demo.py             the scripted live demo of the whole loop
 api.py              FastAPI maintenance API
 dashboard.py        Streamlit monitoring dashboard and technician console
+dashboard/          React fleet console on the same API (npm run dev)
 retrain.py          retraining on demand or on arrival (watch folder)
 served_retrain.py   the retraining loop on the served fleet model, through the API
 fleet_sim.py        telematics simulator for the streaming API
