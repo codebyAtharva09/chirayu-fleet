@@ -2,7 +2,7 @@
 # (RTX 4050); 2.7.1 reproduces them within 0.07 RMSE (README, reproduction tolerance).
 numpy==2.5.3
 pandas==3.0.5
-scikit-learn==1.9.0
+scikit-learn==1.9.1
 scipy==1.18.1
 lightgbm==4.7.0
 # PyTorch 2.7.1: its CUDA 12.8 build (from the extra index below) runs on RTX 40- and 50-series GPUs and on the CPU.
