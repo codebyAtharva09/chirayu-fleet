@@ -10,8 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm 
 
 WORKDIR /app
 COPY requirements.txt .
-# CPU build of PyTorch (the CNN-GRU trains on CPU automatically; the results were produced with the same version)
-RUN pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
+# CPU build of PyTorch, the same version as requirements.txt (the CNN-GRU trains on CPU automatically)
+RUN pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
 
 COPY . .
 RUN useradd --create-home app && chown -R app /app

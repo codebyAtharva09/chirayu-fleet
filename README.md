@@ -182,10 +182,21 @@ python demo.py --dashboard                                # the whole loop live,
   take that folder, written `../data/CMAPSS` below.
 - **Run time:** on a laptop GPU (RTX 4050) the pipeline takes about 11 minutes; `--analysis` adds about 40, served-model
   retraining about 50, the edge checks about 25 and the tests about 9 (fresh-clone run of 3–4 Dec). Without a GPU it trains on CPU
-  automatically, more slowly. The pinned PyTorch 2.6 has no wheels for RTX 50-series GPUs; on those, use the CPU
-  path, or install PyTorch 2.7+ with CUDA 12.8 (untested by us).
-- **Reproduction tolerance:** LightGBM, the bands and every decision reproduce exactly. The CNN-GRU part of the blend
-  can move RMSE by a few hundredths between GPU and CPU (for example FD003 10.04 blended vs 10.10 LightGBM alone).
+  automatically, more slowly. `requirements.txt` pins PyTorch 2.7.1 with CUDA 12.8, which runs on RTX 40- and
+  50-series GPUs and on the CPU (NVIDIA driver 570 or newer for the GPU). The full run with tests passes on an
+  RTX 5070 laptop GPU in about 50 minutes.
+- **Reproduction tolerance:** LightGBM reproduces exactly on any machine. The CNN-GRU does not: its out-of-fold error
+  differs slightly between GPUs and the CPU, so the blend weight chosen from it (in steps of 0.05) can differ, and
+  with it the band and a handful of decisions. Measured on the same code:
+
+  | Run | RMSE FD001 / FD002 / FD003 / FD004 | NASA score |
+  |---|---|---|
+  | RTX 4050, PyTorch 2.6 (the results table above) | 10.99 / 10.70 / 10.04 / 11.18 | 177 / 496 / 207 / 613 |
+  | RTX 5070, PyTorch 2.7.1 | 11.04 / 10.70 / 10.05 / 11.17 | 178 / 496 / 208 / 609 |
+  | CPU (Core Ultra 9 275HX), PyTorch 2.6 | 10.97 / 10.70 / 10.10 / 11.18 | 179 / 496 / 211 / 607 |
+
+  RMSE stays within about 0.07 of the table above. On FD001 one test engine ends HIGH instead of WATCH on the
+  RTX 5070 (the CNN-GRU got no weight there). The drift, gate, canary and rollback numbers are identical on all three.
 - **The core is small:** data contract, preprocessing, LightGBM, the band, the health monitor, the agent and the API.
   The CNN-GRU (blend weight 0–10%), MLflow UI, dashboard, analysis and compressor simulation are optional extras.
 - **Optional flags:**
