@@ -13,7 +13,7 @@ mlflow==3.18.0
 streamlit==1.67.0
 altair==6.3.0
 plotly==6.9.0
-fastapi==0.136.1
+fastapi==0.165.0
 uvicorn==0.46.0
 pydantic==2.14.3
 httpx==0.28.1
