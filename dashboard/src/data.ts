@@ -83,7 +83,7 @@ export interface Results {
     trigger: { drifted_feature_share: number; error_ratio: number; thresholds: { drifted_feature_share: number; error_ratio: number }; fired: boolean };
     gate: Record<string, { champion: number; challenger: number }>;
     post_deployment: { new_champion: number; previous: number; passed: boolean };
-    release_drill: { defect: string; rolled_back: boolean; agreement: number; seconds_to_rollback: string };
+    release_drill: { defect: string; rolled_back: boolean; agreement: number; seconds_to_rollback: number };
     timings_seconds: { retrain_to_promotion: number };
     flow_engines: { incoming_train: number; incoming_gate: number; reference_guard: number; incoming_post: number };
     registry: { start: string; challenger: string; drill: string; champion_after_flow: string };

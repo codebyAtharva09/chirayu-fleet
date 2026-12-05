@@ -27,7 +27,7 @@ automated testing and monitoring. The gaps are listed at the end; they are the n
 | Model specs are reviewed and submitted | 0.5 | `MODEL_CARD.md` generated from each run; no formal review gate |
 | Offline and online metrics correlate | 0.5 | the canary check compares the gate's offline error with the realised error on the next failures (`drift_demo`) |
 | All hyperparameters have been tuned | 1 | `tune.py`: random search on grouped CV of training engines only (test sets never loaded); adopted only if ≥ 2% better out of fold on 4 of 5 folds; result in `tuned_params.json` (no setting qualified) |
-| The impact of model staleness is known | 0.5 | the FD001 → FD003 scenario measures the stale model's error (×1.39) before retraining |
+| The impact of model staleness is known | 0.5 | the FD001 → FD003 scenario measures the stale served model's error (×1.49) before retraining |
 | A simpler model is not better | 1 | ridge baseline scored on every run (`results.json → test.ridge`) |
 | Model quality is sufficient on important data slices | 1 | error and band coverage by remaining life, operating regime and history length (`analysis.py → breakdown`) |
 | The model is tested for considerations of inclusion | 0 | not applicable to engines as such, and not assessed beyond the slices above |

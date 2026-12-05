@@ -43,8 +43,8 @@ def unpack(archive):
 
 
 def environment_check():
-    """Name every installed package whose version differs from requirements.txt, the versions the published
-    results were produced with, so a changed dependency is noticed before it changes a number."""
+    """Name every installed package whose version differs from requirements.txt, so a changed dependency is noticed
+    before it changes a number (the reference results used PyTorch 2.6; see the README's reproduction tolerance)."""
     from importlib.metadata import PackageNotFoundError, version
     diffs = []
     for line in (ROOT / "requirements.txt").read_text().splitlines():
@@ -57,7 +57,7 @@ def environment_check():
         except PackageNotFoundError:
             have = "missing"
         if have.split("+")[0] != want:
-            diffs.append(f"{name} {have} (results were made with {want})")
+            diffs.append(f"{name} {have} (requirements.txt pins {want})")
     print("environment matches requirements.txt" if not diffs else
           "WARNING: package versions differ from requirements.txt: " + "; ".join(diffs), flush=True)
     return diffs

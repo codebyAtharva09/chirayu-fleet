@@ -51,8 +51,9 @@ sets are used only for scoring.
 - **Out-of-fold replay of all 709 training engines:** 709 of 709 reached CRITICAL at least 5 cycles before failure,
   with a median lead of 27–31 cycles and 86–88% of useful life used. The 20-cycle threshold was chosen on this replay
   (the cost optimum once a failure costs 30 or more planned visits), so the test-engine result is the independent one.
-- **Modelled maintenance cost: 32–33% lower than the best fixed-interval schedule** for each fleet, even one chosen
-  with hindsight, for failure costs of 5–100 planned visits. It is a scenario under an assumed cost ratio, not a
+- **Modelled maintenance cost: 24–36% lower than the best fixed-interval schedule** for each fleet, even one chosen
+  with hindsight, for failure costs of 5–100 planned visits, with the CRITICAL threshold chosen out of sample (32–33% on
+  the replay where 20 was chosen). It is a scenario under an assumed cost ratio, not a
   measured saving; a pilot measures the real ratio.
 
 **Integrity checks, published with the results:**
@@ -111,22 +112,11 @@ Rules for every work order:
 
 ### The MLOps loop
 
-**A quick check in every pipeline run** (`run_experiments.py`) runs the loop on a lighter stand-in model (`rul-fleet`,
-LightGBM only) so it finishes in seconds; the served-model version, which the live demo (`demo.py`) runs, follows below. Scenario: a model
-trained on FD001 meets FD003 engines that have a second fault mode.
+Scenario: the model serving FD001 meets FD003 engines that have a second fault mode. (A lighter LightGBM-only
+stand-in, `rul-fleet`, runs the same loop as a smoke check inside every pipeline run; its figures differ slightly and
+are not the reference. Every MLOps number in the deck, the console and the Q&A is the served model's, below.)
 
-| Step | What happens | Result |
-|---|---|---|
-| Drift | PSI on 44% of features, Wasserstein on 63%, error ×1.39 | the retrain trigger fires |
-| Retrain | challenger trained on old and new fleet, engines held out | — |
-| Gate | must beat the champion on unseen engines of both fleets | new fleet RMSE 16.7 → 8.7, old fleet 10.5 → 9.3 |
-| Promote | MLflow alias `champion` moves; the old model is kept as `previous` | trigger to new champion in 2.3–11 s (laptop, varies with load) |
-| Canary | checked on the next batch of failures | 8.5 vs 15.5: kept |
-| Release drill | a deliberately broken model is force-promoted | the canary check on the next failures fails and it is rolled back automatically (0.1–0.4 s once those labels arrive, depending on the run) |
-
-After every decision has been made, the FD003 test RMSE is confirmed at 21.2 → 10.1.
-
-**The same loop on the served model** (`python served_retrain.py`): the `fleet-FD001` bundle the API serves is
+**The loop on the served model** (`python served_retrain.py`): the `fleet-FD001` bundle the API serves is
 retrained on FD001 + new FD003 engines, through the running API, in a scratch registry (repeated over 3 engine splits).
 
 | Step | Result |
@@ -138,7 +128,7 @@ retrained on FD001 + new FD003 engines, through the running API, in a scratch re
 | Release check, before promotion | on the registered artifact: the model's RUL estimate on the same side of the CRITICAL threshold as the old model's on all but 1.7% of near-failure cycles of known-good engines (limit 5%; 1.7%–2.9% over the splits; a seed-only retrain 0.7%), and the band holds the truth on 88% of the cycles of 20 engines with recorded failures it never trained on (engine-level 95% CI 81%–93%; minimum 85%; 86.7%–87.8% over the splits; engine sampling alone would hold a release like this one about 21% of the time, for review) |
 | Open orders | carried across the switch: never weakened, deadline never later, a `MODEL v1 -> v2` event in their history |
 | Canary (simulated: the next failures' labels are scored at once) | on 13 engines the shadow never saw: 8.5 vs 13.6; band coverage 90% (minimum: the target or the old model's, less 5 points; here 78%, because the old model covered only 83% on the new fleet) → kept |
-| Release drills | blocked before promotion in every split: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10); the 90% band at 0.9x its width; the 90% band at 0.75x its width; the 90% band at half its width. With 20 engines a coverage figure carries about ±6 points (engine-level 95% CI): a half-width band (63%) is caught robustly; bands at 0.75× and 0.9× fell below the line in every split but within that noise, so we do not count on catching them. Passes: one sensor's offset wrong (+1 standard deviation) (it moves 1.4% of calls and leaves the error unchanged, 8.2). A defect forced past the checks was rolled back by the service itself (no script involved) 6–10 s (five runs) after promotion |
+| Release drills | blocked before promotion in every split: all feature columns shifted by one; the two most important feature columns swapped; one sensor's scale wrong (x10); the 90% band at 0.9x its width; the 90% band at 0.75x its width; the 90% band at half its width. With 20 engines a coverage figure carries about ±6 points (engine-level 95% CI): a half-width band (63%) is caught robustly; bands at 0.75× and 0.9× fell below the line in every split but within that noise, so we do not count on catching them. Passes: one sensor's offset wrong (+1 standard deviation) (it moves 1.4% of calls and leaves the error unchanged, 8.2). A defect forced past the checks was rolled back by the service itself (no script involved) 7 s after promotion in the recorded drill |
 | Fewer new failures | 10 engines: RMSE 12.0–12.7, 14/14 CRITICAL, 3/3 passed every check; 20 engines: RMSE 10.8–11.9, 14/14 CRITICAL, 3/3 passed every check; 30 engines: RMSE 11.2–11.5, 14/14 CRITICAL, 3/3 passed every check; 50 engines: RMSE 10.1, 14/14 CRITICAL, 1/1 passed every check (all 50: RMSE 9.7–10.5 over the splits). Every draw went through the same gate, release check and canary as the main run. The CRITICAL count is saturated; the RMSE shows what more failures buy |
 | Before the retrain | the old model calls 4 of 14 near-failure FD003 test engines CRITICAL and 11 HIGH or CRITICAL, against 0 of 59 engines far from failure; its health monitor (WATCH only: no order) alarms at some point on 34 of 44 engines 61–125 cycles from failure (mostly early warnings) and 10 of 15 beyond 125; after the retrain refits it, 30 and 9; still 0 HIGH or CRITICAL |
 | Suspected fault on the orders | the retrained fingerprint finds two modes and agrees with an independent fingerprint (fit only on the FD003 engines the challenger never trained on) on 41 of 41 near-failure FD003 test engines; the old one-mode fingerprint agreed on 18. Agreement, not accuracy: C-MAPSS has no fault label per engine |
@@ -168,18 +158,19 @@ Other release safeguards:
 
 ## Quick start
 
-Python 3.11 or newer. Download NASA's C-MAPSS data ("Turbofan Engine Degradation Simulation") from the
-[NASA Prognostics Center of Excellence data repository](https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/).
+Python 3.11 or newer. NASA's C-MAPSS zip ("Turbofan Engine Degradation Simulation", public data from the
+[NASA Prognostics Center of Excellence](https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/))
+is in `data/CMAPSSData.zip`, SHA-256 `74bef434…a5a34f`, because NASA's download link has answered 403 since 1 Dec 2026.
 
 ```bash
 pip install -r requirements.txt
-python run_all.py --data ../data/CMAPSSData.zip           # NASA's zip as is: pipeline, edge pack, model card, every test
-python run_all.py --data ../data/CMAPSSData.zip --serve   # ... then the dashboard and the MLflow UI
+python run_all.py --data data/CMAPSSData.zip              # NASA's zip as is: pipeline, edge pack, model card, every test
+python run_all.py --data data/CMAPSSData.zip --serve      # ... then the dashboard and the MLflow UI
 python demo.py --dashboard                                # the whole loop live, eight self-checking steps
 ```
 
 - **The data folder:** `run_all.py` extracts the 12 C-MAPSS files into a folder next to the zip. The other commands
-  take that folder, written `../data/CMAPSS` below.
+  take that folder (`data/CMAPSSData`), written `../data/CMAPSS` in the examples below.
 - **Run time:** on a laptop GPU (RTX 4050) the pipeline takes about 11 minutes; `--analysis` adds about 40, served-model
   retraining about 50, the edge checks about 25 and the tests about 9 (fresh-clone run of 3–4 Dec). Without a GPU it trains on CPU
   automatically, more slowly. `requirements.txt` pins PyTorch 2.7.1 with CUDA 12.8, which runs on RTX 40- and
@@ -325,4 +316,5 @@ pytest. Open-source only; exact versions are in [requirements.txt](requirements.
 ## Usage
 
 This repository was built for Tata Elxsi TELIPORT Season 4 and is shared privately. All rights reserved; it is not
-licensed for reuse. The C-MAPSS data is NASA's and is not redistributed here.
+licensed for reuse. The C-MAPSS data is NASA's public data; the copy in `data/` is unchanged and kept only so the
+pipeline and CI run without NASA's download link.

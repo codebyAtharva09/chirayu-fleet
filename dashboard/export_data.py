@@ -53,7 +53,7 @@ def main():
         "post_deployment": {"new_champion": can["new_champion"], "previous": can["previous"], "passed": can["passed"]},
         "release_drill": {"defect": forced["defect"], "rolled_back": forced["rolled_back"],
                           "agreement": 1 - forced["label_free_check"]["critical_call_disagreement"],
-                          "seconds_to_rollback": "6–10"},
+                          "seconds_to_rollback": round(forced["seconds_to_rollback"])},
         "timings_seconds": {"retrain_to_promotion": SR["retrain_to_promotion_seconds"]},
         "flow_engines": SR["engines"],
         "registry": {"start": SR["registry"]["champion"], "challenger": SR["registry"]["challenger"],

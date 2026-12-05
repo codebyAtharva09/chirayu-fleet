@@ -178,25 +178,21 @@ def main():
                      f"mode ({pct(c['accuracy'])}); cluster names were matched on training machines only.")
     if d:
         lines += [
-        f"- **Retraining flow, quick check in every pipeline run** (a lighter stand-in model, `{d['model']}`: "
-        "an FD001-trained LightGBM meets FD003 engines; the served-bundle run follows): drift on "
-        f"{pct(d['trigger']['drifted_feature_share'])} of features and error ×{d['trigger']['error_ratio']:.2f} "
-        f"fired the trigger; the challenger cut held-out FD003 RMSE {d['gate']['FD003_held_out']['champion']:.1f} → "
-        f"{d['gate']['FD003_held_out']['challenger']:.1f} and was promoted; the canary check on the next batch of "
-        f"failures {'kept' if d['post_deployment']['passed'] else 'rolled back'} it; a deliberately broken release "
-        f"(RMSE {d['release_drill']['new_champion']:.1f}) was {'rolled back automatically' if d['release_drill']['rolled_back'] else 'NOT caught'}.",
+        "- **Retraining flow:** the reference numbers are the served bundle's, below. A lighter LightGBM-only stand-in "
+        f"(`{d['model']}`) runs the same drift → retrain → gate → promote → rollback loop as a smoke check inside every "
+        "pipeline run; its figures differ slightly and are not quoted elsewhere.",
         ]
         served = art / "served_retrain.json"
         if served.exists():
             s = json.loads(served.read_text())
             g, ct, dr = s["gate"], s["test_confirmation_after_decision"]["FD003_test"], s["forced_drill"]
-            lines.append(f"- **The same loop on the served bundle** (`served_retrain.py`, through the API): fleet-FD001 "
+            lines.append(f"- **The loop on the served bundle (reference)** (`served_retrain.py`, through the API): fleet-FD001 "
                          f"retrained on FD001 + FD003 cut held-out FD003 RMSE {g['FD003_held_out']['champion']:.1f} → "
                          f"{g['FD003_held_out']['challenger']:.1f} and was promoted with open orders carried over; "
                          f"near-failure FD003 test engines with a CRITICAL lower edge went "
                          f"{ct['champion']['near_failure_flagged_critical']} → {ct['in_service']['near_failure_flagged_critical']} "
                          f"of {ct['in_service']['near_failure']}; gross release defects were blocked by the release check "
-                         f"before promotion, and one forced past it was rolled back in {dr['seconds_to_rollback']:.0f} s (6–10 s over five runs).")
+                         f"before promotion, and one forced past it was rolled back in {dr['seconds_to_rollback']:.0f} s.")
         if "drift_tests" in d:
             dt = d["drift_tests"]
             lines.append(f"  Drift by two tests: PSI > 0.2 on {pct(dt['psi_over_0.2_share'])} of features, Wasserstein "
@@ -215,10 +211,6 @@ def main():
                          "The estimate under-reads the new fault mode, which is concept drift an error model cannot "
                          "see from inputs; that is why the trigger acts on input drift and realised error, and the "
                          "estimate is shown only as an early hint.")
-        if "timings_seconds" in d:
-            ts = d["timings_seconds"]
-            lines.append(f"  Trigger to new champion in {ts['trigger_to_new_champion']:.0f} s (retraining included); a "
-                         f"bad release rolled back {ts['bad_release_to_rollback']:.1f} s after it went live (the stand-in; the served bundle's numbers follow).")
     if all("alarm_management" in S[s] for s in SUBSETS):
         lines += ["", "## Alarm management (ISA-18.2 terms; full-life replay of every training machine)", "",
                   "| | " + " | ".join(SUBSETS) + " |", "|---|" + "---|" * len(SUBSETS)]

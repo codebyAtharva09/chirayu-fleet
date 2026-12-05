@@ -177,7 +177,7 @@ function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (i
     <div className="big-numbers">
       <Panel className="big"><b>{orders.length}</b><h3>work orders, no person assigning them</h3><p>Opened and escalated by the agent across the 100 FD001 test engines.</p></Panel>
       <Panel className="big"><b>{results.near_failure_in_time[0]}/{results.near_failure_in_time[1]}</b><h3>engines near failure called CRITICAL in time</h3><p>Every test engine whose record ends within 20 cycles of failure, across all four NASA fleets.</p></Panel>
-      <Panel className="big"><b>32–33%</b><h3>lower modelled maintenance cost</h3><p>Than the best fixed-interval schedule, even one chosen with hindsight. A scenario, not a measured saving.</p></Panel>
+      <Panel className="big"><b>24–36%</b><h3>lower modelled maintenance cost</h3><p>Than the best fixed-interval schedule (chosen with hindsight), with the threshold chosen out of sample. A scenario, not a measured saving.</p></Panel>
     </div>
 
     <Panel className="how">
@@ -221,7 +221,7 @@ function Overview({ t, openEngine }: { t: number; openEngine: (id: number) => vo
       <Panel className="kpi-card"><div className="kpi-label">Error on the official test set</div><div className="kpi-value primary">{FD001.rmse.toFixed(2)} <small>cycles</small></div>
         <div className="kpi-detail">RMSE, truth capped at 125 · Ridge baseline {FD001.ridge.toFixed(1)}</div></Panel>
       <Panel className="kpi-card"><div className="kpi-label">Modelled maintenance cost <span title="A scenario under an assumed failure cost, not a measured saving"><Icon name="info" size={14} /></span></div>
-        <div className="kpi-value primary">32–33% <small>lower</small></div><div className="kpi-detail">than the best fixed-interval schedule · a scenario</div></Panel>
+        <div className="kpi-value primary">24–36% <small>lower</small></div><div className="kpi-detail">than the best fixed schedule · threshold chosen out of sample</div></Panel>
     </div>
 
     <div className="overview-grid">
