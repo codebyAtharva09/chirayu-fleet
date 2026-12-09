@@ -1,0 +1,1846 @@
+[
+  {
+    "wo_id": "WO-FD001-003-L1",
+    "unit": 3,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 121,
+    "due_in_cycles": 17,
+    "rul_estimate": 52.2,
+    "rul_interval_90": [
+      37.5,
+      71.1
+    ],
+    "health_score": 4.59,
+    "top_sensors": [
+      "s12",
+      "s4",
+      "s8"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        121,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-003",
+    "functional_location": "FLEET/FD001/UNIT-003",
+    "required_by_cycle": 143,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -11.9
+      ],
+      [
+        "s12",
+        -5.8
+      ],
+      [
+        "s8",
+        -4.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-017-L1",
+    "unit": 17,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 158,
+    "due_in_cycles": 21,
+    "rul_estimate": 49.4,
+    "rul_interval_90": [
+      41.3,
+      58.8
+    ],
+    "health_score": 17.75,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        158,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-017",
+    "functional_location": "FLEET/FD001/UNIT-017",
+    "required_by_cycle": 186,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -11.2
+      ],
+      [
+        "s4",
+        -7.7
+      ],
+      [
+        "s9",
+        -6.0
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-018-L1",
+    "unit": 18,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 119,
+    "due_in_cycles": 19,
+    "rul_estimate": 27.7,
+    "rul_interval_90": [
+      19.6,
+      37.1
+    ],
+    "health_score": 18.99,
+    "top_sensors": [
+      "s8",
+      "s4",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        119,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        133,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-018",
+    "functional_location": "FLEET/FD001/UNIT-018",
+    "required_by_cycle": 152,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -19.4
+      ],
+      [
+        "s4",
+        -11.2
+      ],
+      [
+        "s15",
+        -5.5
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-020-L1",
+    "unit": 20,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 152,
+    "due_in_cycles": 7,
+    "rul_estimate": 14.0,
+    "rul_interval_90": [
+      9.7,
+      19.0
+    ],
+    "health_score": 29.72,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s8"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        152,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        174,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-020",
+    "functional_location": "FLEET/FD001/UNIT-020",
+    "required_by_cycle": 191,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -24.1
+      ],
+      [
+        "s4",
+        -16.0
+      ],
+      [
+        "s15",
+        -9.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-024-L1",
+    "unit": 24,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 152,
+    "due_in_cycles": 11,
+    "rul_estimate": 22.0,
+    "rul_interval_90": [
+      17.7,
+      27.0
+    ],
+    "health_score": 125.74,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        152,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        178,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-024",
+    "functional_location": "FLEET/FD001/UNIT-024",
+    "required_by_cycle": 197,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -15.9
+      ],
+      [
+        "s4",
+        -10.5
+      ],
+      [
+        "s9",
+        -8.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-031-L1",
+    "unit": 31,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 148,
+    "due_in_cycles": 0,
+    "rul_estimate": 9.3,
+    "rul_interval_90": [
+      5.0,
+      14.3
+    ],
+    "health_score": 47.06,
+    "top_sensors": [
+      "s4",
+      "s7",
+      "s12"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        148,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        176,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-031",
+    "functional_location": "FLEET/FD001/UNIT-031",
+    "required_by_cycle": 193,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 3,
+    "rul_drivers": [
+      [
+        "s11",
+        -23.8
+      ],
+      [
+        "s4",
+        -17.2
+      ],
+      [
+        "s15",
+        -9.7
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-032-L1",
+    "unit": 32,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 142,
+    "due_in_cycles": 20,
+    "rul_estimate": 48.3,
+    "rul_interval_90": [
+      40.2,
+      57.7
+    ],
+    "health_score": 20.2,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        142,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-032",
+    "functional_location": "FLEET/FD001/UNIT-032",
+    "required_by_cycle": 165,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -11.7
+      ],
+      [
+        "s9",
+        -7.2
+      ],
+      [
+        "s4",
+        -6.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-034-L1",
+    "unit": 34,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 151,
+    "due_in_cycles": 0,
+    "rul_estimate": 6.2,
+    "rul_interval_90": [
+      1.9,
+      11.2
+    ],
+    "health_score": 77.66,
+    "top_sensors": [
+      "s8",
+      "s11",
+      "s7"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        151,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        184,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-034",
+    "functional_location": "FLEET/FD001/UNIT-034",
+    "required_by_cycle": 201,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 2,
+    "rul_drivers": [
+      [
+        "s11",
+        -25.6
+      ],
+      [
+        "s4",
+        -17.2
+      ],
+      [
+        "s15",
+        -10.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-035-L1",
+    "unit": 35,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 152,
+    "due_in_cycles": 0,
+    "rul_estimate": 10.5,
+    "rul_interval_90": [
+      6.2,
+      15.5
+    ],
+    "health_score": 32.61,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        152,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        177,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-035",
+    "functional_location": "FLEET/FD001/UNIT-035",
+    "required_by_cycle": 196,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 2,
+    "rul_drivers": [
+      [
+        "s11",
+        -21.9
+      ],
+      [
+        "s4",
+        -15.8
+      ],
+      [
+        "s15",
+        -10.2
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-036-L1",
+    "unit": 36,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 106,
+    "due_in_cycles": 15,
+    "rul_estimate": 21.6,
+    "rul_interval_90": [
+      17.3,
+      26.6
+    ],
+    "health_score": 10.08,
+    "top_sensors": [
+      "s4",
+      "s11",
+      "s3"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        106,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        122,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-036",
+    "functional_location": "FLEET/FD001/UNIT-036",
+    "required_by_cycle": 141,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -18.5
+      ],
+      [
+        "s4",
+        -14.9
+      ],
+      [
+        "s15",
+        -7.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-037-L1",
+    "unit": 37,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 99,
+    "due_in_cycles": 15,
+    "rul_estimate": 25.5,
+    "rul_interval_90": [
+      17.4,
+      34.9
+    ],
+    "health_score": 24.61,
+    "top_sensors": [
+      "s8",
+      "s14",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        99,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        117,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-037",
+    "functional_location": "FLEET/FD001/UNIT-037",
+    "required_by_cycle": 136,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -19.9
+      ],
+      [
+        "s4",
+        -10.0
+      ],
+      [
+        "s15",
+        -7.5
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-038-L1",
+    "unit": 38,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 121,
+    "due_in_cycles": 20,
+    "rul_estimate": 48.7,
+    "rul_interval_90": [
+      40.6,
+      58.1
+    ],
+    "health_score": 15.09,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s2"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        121,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-038",
+    "functional_location": "FLEET/FD001/UNIT-038",
+    "required_by_cycle": 145,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s14",
+        -9.9
+      ],
+      [
+        "s9",
+        -8.6
+      ],
+      [
+        "s15",
+        -7.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-040-L1",
+    "unit": 40,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 117,
+    "due_in_cycles": 6,
+    "rul_estimate": 34.5,
+    "rul_interval_90": [
+      26.3,
+      43.8
+    ],
+    "health_score": 8.6,
+    "top_sensors": [
+      "s9",
+      "s14",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        117,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-040",
+    "functional_location": "FLEET/FD001/UNIT-040",
+    "required_by_cycle": 139,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -13.5
+      ],
+      [
+        "s4",
+        -11.4
+      ],
+      [
+        "s15",
+        -5.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-041-L1",
+    "unit": 41,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 104,
+    "due_in_cycles": 14,
+    "rul_estimate": 24.5,
+    "rul_interval_90": [
+      20.2,
+      29.5
+    ],
+    "health_score": 27.84,
+    "top_sensors": [
+      "s14",
+      "s11",
+      "s8"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        104,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        120,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-041",
+    "functional_location": "FLEET/FD001/UNIT-041",
+    "required_by_cycle": 137,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -20.2
+      ],
+      [
+        "s4",
+        -11.8
+      ],
+      [
+        "s15",
+        -7.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-042-L1",
+    "unit": 42,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 117,
+    "due_in_cycles": 6,
+    "rul_estimate": 12.2,
+    "rul_interval_90": [
+      7.9,
+      17.1
+    ],
+    "health_score": 50.96,
+    "top_sensors": [
+      "s8",
+      "s4",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        117,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        143,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-042",
+    "functional_location": "FLEET/FD001/UNIT-042",
+    "required_by_cycle": 162,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -23.4
+      ],
+      [
+        "s4",
+        -15.4
+      ],
+      [
+        "s15",
+        -9.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-046-L1",
+    "unit": 46,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 132,
+    "due_in_cycles": 16,
+    "rul_estimate": 44.4,
+    "rul_interval_90": [
+      36.2,
+      53.7
+    ],
+    "health_score": 11.9,
+    "top_sensors": [
+      "s9",
+      "s14",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        132,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-046",
+    "functional_location": "FLEET/FD001/UNIT-046",
+    "required_by_cycle": 162,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -13.3
+      ],
+      [
+        "s4",
+        -7.1
+      ],
+      [
+        "s15",
+        -6.5
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-049-L1",
+    "unit": 49,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 271,
+    "due_in_cycles": 11,
+    "rul_estimate": 18.0,
+    "rul_interval_90": [
+      13.6,
+      22.9
+    ],
+    "health_score": 51.4,
+    "top_sensors": [
+      "s8",
+      "s11",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        271,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        295,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-049",
+    "functional_location": "FLEET/FD001/UNIT-049",
+    "required_by_cycle": 314,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -24.3
+      ],
+      [
+        "s4",
+        -16.1
+      ],
+      [
+        "s15",
+        -9.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-052-L1",
+    "unit": 52,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 168,
+    "due_in_cycles": 2,
+    "rul_estimate": 30.2,
+    "rul_interval_90": [
+      22.1,
+      39.6
+    ],
+    "health_score": 79.55,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        168,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-052",
+    "functional_location": "FLEET/FD001/UNIT-052",
+    "required_by_cycle": 191,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -16.5
+      ],
+      [
+        "s4",
+        -9.5
+      ],
+      [
+        "s14",
+        -9.0
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-053-L1",
+    "unit": 53,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 142,
+    "due_in_cycles": 19,
+    "rul_estimate": 27.9,
+    "rul_interval_90": [
+      19.8,
+      37.3
+    ],
+    "health_score": 55.24,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        142,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        164,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-053",
+    "functional_location": "FLEET/FD001/UNIT-053",
+    "required_by_cycle": 183,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -13.9
+      ],
+      [
+        "s4",
+        -9.7
+      ],
+      [
+        "s9",
+        -9.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-056-L1",
+    "unit": 56,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 111,
+    "due_in_cycles": 8,
+    "rul_estimate": 18.8,
+    "rul_interval_90": [
+      14.5,
+      23.8
+    ],
+    "health_score": 13.83,
+    "top_sensors": [
+      "s8",
+      "s12",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        111,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        126,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-056",
+    "functional_location": "FLEET/FD001/UNIT-056",
+    "required_by_cycle": 144,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -20.6
+      ],
+      [
+        "s4",
+        -14.6
+      ],
+      [
+        "s15",
+        -7.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-058-L1",
+    "unit": 58,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 151,
+    "due_in_cycles": 9,
+    "rul_estimate": 38.1,
+    "rul_interval_90": [
+      30.0,
+      47.5
+    ],
+    "health_score": 16.34,
+    "top_sensors": [
+      "s11",
+      "s8",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        151,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-058",
+    "functional_location": "FLEET/FD001/UNIT-058",
+    "required_by_cycle": 185,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -19.5
+      ],
+      [
+        "s4",
+        -11.8
+      ],
+      [
+        "s15",
+        -7.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-061-L1",
+    "unit": 61,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 119,
+    "due_in_cycles": 12,
+    "rul_estimate": 21.9,
+    "rul_interval_90": [
+      17.5,
+      26.8
+    ],
+    "health_score": 29.79,
+    "top_sensors": [
+      "s8",
+      "s4",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        119,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        153,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-061",
+    "functional_location": "FLEET/FD001/UNIT-061",
+    "required_by_cycle": 171,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -21.8
+      ],
+      [
+        "s4",
+        -12.9
+      ],
+      [
+        "s15",
+        -8.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-062-L1",
+    "unit": 62,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 231,
+    "due_in_cycles": 18,
+    "rul_estimate": 52.7,
+    "rul_interval_90": [
+      38.0,
+      71.6
+    ],
+    "health_score": 34.95,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        231,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-062",
+    "functional_location": "FLEET/FD001/UNIT-062",
+    "required_by_cycle": 250,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -12.4
+      ],
+      [
+        "s4",
+        -8.6
+      ],
+      [
+        "s9",
+        -6.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-064-L1",
+    "unit": 64,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 142,
+    "due_in_cycles": 1,
+    "rul_estimate": 29.4,
+    "rul_interval_90": [
+      21.2,
+      38.7
+    ],
+    "health_score": 17.59,
+    "top_sensors": [
+      "s8",
+      "s4",
+      "s7"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        142,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-064",
+    "functional_location": "FLEET/FD001/UNIT-064",
+    "required_by_cycle": 169,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -17.4
+      ],
+      [
+        "s4",
+        -12.7
+      ],
+      [
+        "s15",
+        -7.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-066-L1",
+    "unit": 66,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 114,
+    "due_in_cycles": 6,
+    "rul_estimate": 18.8,
+    "rul_interval_90": [
+      14.5,
+      23.8
+    ],
+    "health_score": 73.11,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        114,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        134,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-066",
+    "functional_location": "FLEET/FD001/UNIT-066",
+    "required_by_cycle": 153,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -17.8
+      ],
+      [
+        "s4",
+        -12.3
+      ],
+      [
+        "s9",
+        -8.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-068-L1",
+    "unit": 68,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 148,
+    "due_in_cycles": 1,
+    "rul_estimate": 8.5,
+    "rul_interval_90": [
+      4.1,
+      13.4
+    ],
+    "health_score": 48.1,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        148,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        170,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-068",
+    "functional_location": "FLEET/FD001/UNIT-068",
+    "required_by_cycle": 188,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -22.5
+      ],
+      [
+        "s4",
+        -15.2
+      ],
+      [
+        "s15",
+        -9.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-076-L1",
+    "unit": 76,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 166,
+    "due_in_cycles": 0,
+    "rul_estimate": 6.3,
+    "rul_interval_90": [
+      2.0,
+      11.3
+    ],
+    "health_score": 90.03,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        166,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        186,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-076",
+    "functional_location": "FLEET/FD001/UNIT-076",
+    "required_by_cycle": 205,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -22.4
+      ],
+      [
+        "s4",
+        -15.8
+      ],
+      [
+        "s15",
+        -9.7
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-077-L1",
+    "unit": 77,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 143,
+    "due_in_cycles": 1,
+    "rul_estimate": 29.2,
+    "rul_interval_90": [
+      21.0,
+      38.5
+    ],
+    "health_score": 19.59,
+    "top_sensors": [
+      "s8",
+      "s4",
+      "s7"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        143,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-077",
+    "functional_location": "FLEET/FD001/UNIT-077",
+    "required_by_cycle": 163,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -19.7
+      ],
+      [
+        "s4",
+        -12.3
+      ],
+      [
+        "s15",
+        -7.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-081-L1",
+    "unit": 81,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 156,
+    "due_in_cycles": 0,
+    "rul_estimate": 5.9,
+    "rul_interval_90": [
+      1.5,
+      10.8
+    ],
+    "health_score": 45.98,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s8"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        156,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        186,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-081",
+    "functional_location": "FLEET/FD001/UNIT-081",
+    "required_by_cycle": 205,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 8,
+    "rul_drivers": [
+      [
+        "s11",
+        -25.4
+      ],
+      [
+        "s4",
+        -18.5
+      ],
+      [
+        "s15",
+        -10.7
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-082-L1",
+    "unit": 82,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 115,
+    "due_in_cycles": 2,
+    "rul_estimate": 7.7,
+    "rul_interval_90": [
+      3.4,
+      12.7
+    ],
+    "health_score": 44.46,
+    "top_sensors": [
+      "s11",
+      "s8",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        115,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        145,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-082",
+    "functional_location": "FLEET/FD001/UNIT-082",
+    "required_by_cycle": 164,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -25.1
+      ],
+      [
+        "s4",
+        -16.0
+      ],
+      [
+        "s15",
+        -10.2
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-090-L1",
+    "unit": 90,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 125,
+    "due_in_cycles": 18,
+    "rul_estimate": 26.7,
+    "rul_interval_90": [
+      18.6,
+      36.1
+    ],
+    "health_score": 26.29,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        125,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        145,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-090",
+    "functional_location": "FLEET/FD001/UNIT-090",
+    "required_by_cycle": 164,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -19.3
+      ],
+      [
+        "s4",
+        -11.9
+      ],
+      [
+        "s15",
+        -4.9
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-091-L1",
+    "unit": 91,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 201,
+    "due_in_cycles": 3,
+    "rul_estimate": 31.5,
+    "rul_interval_90": [
+      23.4,
+      40.9
+    ],
+    "health_score": 12.44,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s8"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        201,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD001-091",
+    "functional_location": "FLEET/FD001/UNIT-091",
+    "required_by_cycle": 237,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -19.6
+      ],
+      [
+        "s4",
+        -14.1
+      ],
+      [
+        "s15",
+        -7.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-092-L1",
+    "unit": 92,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 120,
+    "due_in_cycles": 17,
+    "rul_estimate": 25.6,
+    "rul_interval_90": [
+      17.4,
+      34.9
+    ],
+    "health_score": 13.33,
+    "top_sensors": [
+      "s11",
+      "s7",
+      "s12"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        120,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        149,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-092",
+    "functional_location": "FLEET/FD001/UNIT-092",
+    "required_by_cycle": 167,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -17.7
+      ],
+      [
+        "s4",
+        -13.6
+      ],
+      [
+        "s15",
+        -6.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD001-100-L1",
+    "unit": 100,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 167,
+    "due_in_cycles": 14,
+    "rul_estimate": 22.1,
+    "rul_interval_90": [
+      17.8,
+      27.1
+    ],
+    "health_score": 166.88,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD001 v10",
+    "history": [
+      [
+        167,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        194,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD001-100",
+    "functional_location": "FLEET/FD001/UNIT-100",
+    "required_by_cycle": 212,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -15.5
+      ],
+      [
+        "s4",
+        -13.2
+      ],
+      [
+        "s9",
+        -9.7
+      ]
+    ]
+  }
+]

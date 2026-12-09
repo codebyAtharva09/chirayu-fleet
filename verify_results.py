@@ -79,6 +79,9 @@ def main():
     ap.add_argument("--data", default=str(default_data_dir()), help="folder with NASA's C-MAPSS files")
     ap.add_argument("--artifacts", default=str(ROOT / "artifacts"))
     args = ap.parse_args()
+    if not (Path(args.artifacts) / "results.json").exists() and (ROOT / "reference_results" / "results.json").exists():
+        print("no pipeline run yet: checking the reference results kept in reference_results/")
+        args.artifacts = str(ROOT / "reference_results")
     rows, problems = check(args.data, args.artifacts)
     print(f"{'subset':<7} {'engines':>7} {'RMSE (cap 125)':>15} {'RMSE uncapped':>14} {'NASA score':>11} {'band coverage':>14}")
     for subset, n, m in rows:

@@ -1,0 +1,745 @@
+{
+  "model": "fleet-FD001 (the served bundle)",
+  "seed": 42,
+  "registry": {
+    "champion": "1",
+    "challenger": "2",
+    "serving_after_flow": "2"
+  },
+  "engines": {
+    "reference_guard": 20,
+    "incoming_gate": 25,
+    "incoming_post": 25,
+    "shadow": 12,
+    "carried": 2,
+    "incoming_train": 50
+  },
+  "drift": {
+    "psi_over_0.2_share": 0.4444444444444444,
+    "error_on_new_engines": 14.712248356469297,
+    "error_on_own_engines_out_of_fold": 9.895614473972909,
+    "error_ratio": 1.486744294168384,
+    "thresholds": {
+      "drifted_feature_share": 0.25,
+      "error_ratio": 1.3
+    },
+    "fired": true
+  },
+  "retrain_seconds": 12.3,
+  "challenger_out_of_fold_rmse": 9.10483117373421,
+  "shadow": {
+    "champion": "1",
+    "readings": 2601,
+    "mean_abs_rul_difference": 7.11,
+    "max_abs_rul_difference": 44.6,
+    "same_level_share": 0.83,
+    "level_disagreements": 441,
+    "challenger_closer_to_truth_when_levels_differ": 0.884,
+    "closer_95ci_engine_bootstrap": [
+      0.695,
+      0.969
+    ],
+    "engines_with_disagreements": 12,
+    "all_answers_finite": true
+  },
+  "gate": {
+    "FD003_held_out": {
+      "champion": 17.03989585021593,
+      "challenger": 8.39460774655665
+    },
+    "FD003_band_coverage": {
+      "champion": 0.7573111573111573,
+      "challenger": 0.9203049203049203
+    },
+    "FD001_guard": {
+      "champion_out_of_fold": 9.895614473972909,
+      "challenger": 9.330384105173549,
+      "tolerance": 1.1,
+      "engines": 20,
+      "challenger_minus_champion_95ci": [
+        -1.12,
+        0.02
+      ],
+      "champion_out_of_fold_all_engines": 9.622974075478664
+    }
+  },
+  "gate_passed": true,
+  "label_free_check": {
+    "critical_call_disagreement": 0.0172,
+    "limit": 0.05,
+    "all_finite": true,
+    "near_failure_cycles": 1222,
+    "mean_abs_rul_difference_near_failure": 2.63,
+    "p95_abs_rul_difference_near_failure": 8.41,
+    "passed": true,
+    "calibration": {
+      "band_coverage": 0.8781,
+      "band_coverage_95ci": [
+        0.813,
+        0.933
+      ],
+      "previous_band_coverage": 0.9953,
+      "bootstrap_share_below_minimum": 0.207,
+      "minimum": 0.85,
+      "engines": 20,
+      "passed": true
+    }
+  },
+  "promoted": true,
+  "api_served_after_promotion": "2",
+  "retrain_to_promotion_seconds": 29.7,
+  "orders_carried_across_switch": [
+    {
+      "engine": 62,
+      "before": null,
+      "after": "CRITICAL",
+      "model_event": false,
+      "opened_by_version": "2",
+      "served_by_version": "2"
+    },
+    {
+      "engine": 66,
+      "before": "CRITICAL",
+      "after": "CRITICAL",
+      "model_event": true,
+      "opened_by_version": "1",
+      "served_by_version": "2"
+    }
+  ],
+  "canary": {
+    "new_champion": 8.512929559642293,
+    "previous": 13.605037860772596,
+    "band_coverage": 0.9039509536784741,
+    "previous_band_coverage": 0.8303814713896458,
+    "max_coverage_drop": 0.05,
+    "minimum_coverage": 0.7803814713896458,
+    "passed": true
+  },
+  "release_drills": {
+    "all feature columns shifted by one": {
+      "version": "3",
+      "critical_call_disagreement": 0.3169,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 42.46,
+      "p95_abs_rul_difference_near_failure": 66.86,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.5784,
+        "band_coverage_95ci": [
+          0.534,
+          0.614
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 1.0,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "blocked_before_promotion": true,
+      "canary_rmse": 32.86648339042034,
+      "canary_previous": 8.512929559642293,
+      "canary_band_coverage": 0.4942098092643052,
+      "canary_previous_band_coverage": 0.9039509536784741,
+      "caught_by_canary": true
+    },
+    "the two most important feature columns swapped": {
+      "version": "4",
+      "critical_call_disagreement": 0.107,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 5.88,
+      "p95_abs_rul_difference_near_failure": 16.52,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.7524,
+        "band_coverage_95ci": [
+          0.649,
+          0.851
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 0.972,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "blocked_before_promotion": true,
+      "canary_rmse": 12.645032799437475,
+      "canary_previous": 8.512929559642293,
+      "canary_band_coverage": 0.7741825613079019,
+      "canary_previous_band_coverage": 0.9039509536784741,
+      "caught_by_canary": true
+    },
+    "one sensor's scale wrong (x10)": {
+      "version": "5",
+      "critical_call_disagreement": 0.1087,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 5.23,
+      "p95_abs_rul_difference_near_failure": 8.92,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.7819,
+        "band_coverage_95ci": [
+          0.733,
+          0.819
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 1.0,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "blocked_before_promotion": true,
+      "canary_rmse": 9.042297461400189,
+      "canary_previous": 8.512929559642293,
+      "canary_band_coverage": 0.8198228882833788,
+      "canary_previous_band_coverage": 0.9039509536784741,
+      "caught_by_canary": true
+    },
+    "one sensor's offset wrong (+1 standard deviation)": {
+      "version": "6",
+      "critical_call_disagreement": 0.0142,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 1.52,
+      "p95_abs_rul_difference_near_failure": 3.48,
+      "passed": true,
+      "calibration": {
+        "band_coverage": 0.8753,
+        "band_coverage_95ci": [
+          0.818,
+          0.923
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 0.186,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": true
+      },
+      "blocked_before_promotion": false,
+      "canary_rmse": 8.174075846296985,
+      "canary_previous": 8.512929559642293,
+      "canary_band_coverage": 0.8940735694822888,
+      "canary_previous_band_coverage": 0.9039509536784741,
+      "caught_by_canary": false
+    },
+    "the 90% band at 0.9x its width": {
+      "version": "7",
+      "critical_call_disagreement": 0.0,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 0.0,
+      "p95_abs_rul_difference_near_failure": 0.0,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.8397,
+        "band_coverage_95ci": [
+          0.765,
+          0.904
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 0.607,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "blocked_before_promotion": true,
+      "canary_rmse": 8.512929559642293,
+      "canary_previous": 8.512929559642293,
+      "canary_band_coverage": 0.8709128065395095,
+      "canary_previous_band_coverage": 0.9039509536784741,
+      "caught_by_canary": false
+    },
+    "the 90% band at 0.75x its width": {
+      "version": "8",
+      "critical_call_disagreement": 0.0,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 0.0,
+      "p95_abs_rul_difference_near_failure": 0.0,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.7828,
+        "band_coverage_95ci": [
+          0.701,
+          0.856
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 0.963,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "blocked_before_promotion": true,
+      "canary_rmse": 8.512929559642293,
+      "canary_previous": 8.512929559642293,
+      "canary_band_coverage": 0.8205040871934605,
+      "canary_previous_band_coverage": 0.9039509536784741,
+      "caught_by_canary": true
+    },
+    "the 90% band at half its width": {
+      "version": "9",
+      "critical_call_disagreement": 0.0,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 0.0,
+      "p95_abs_rul_difference_near_failure": 0.0,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.63,
+        "band_coverage_95ci": [
+          0.543,
+          0.709
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 1.0,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "blocked_before_promotion": true,
+      "canary_rmse": 8.512929559642293,
+      "canary_previous": 8.512929559642293,
+      "canary_band_coverage": 0.6920980926430518,
+      "canary_previous_band_coverage": 0.9039509536784741,
+      "caught_by_canary": true
+    }
+  },
+  "forced_drill": {
+    "defect": "the two most important feature columns swapped",
+    "api_served_bad_release": "4",
+    "label_free_check": {
+      "fleet": "FD001",
+      "from": "2",
+      "to": "4",
+      "at": "2026-12-01T14:46:08",
+      "result": "failed",
+      "critical_call_disagreement": 0.107,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 5.88,
+      "p95_abs_rul_difference_near_failure": 16.52,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.7524,
+        "band_coverage_95ci": [
+          0.649,
+          0.851
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 0.972,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "rolled_back_to": "2"
+    },
+    "rolled_back": true,
+    "rolled_back_by": "the service itself (api.post_promotion_check)",
+    "api_served_after_rollback": "2",
+    "seconds_to_rollback": 7.06
+  },
+  "service_post_promotion_checks": [
+    {
+      "fleet": "FD001",
+      "from": "2",
+      "to": "4",
+      "at": "2026-12-01T14:46:08",
+      "result": "failed",
+      "critical_call_disagreement": 0.107,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1196,
+      "mean_abs_rul_difference_near_failure": 5.88,
+      "p95_abs_rul_difference_near_failure": 16.52,
+      "passed": false,
+      "calibration": {
+        "band_coverage": 0.7524,
+        "band_coverage_95ci": [
+          0.649,
+          0.851
+        ],
+        "previous_band_coverage": 0.8781,
+        "bootstrap_share_below_minimum": 0.972,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": false
+      },
+      "rolled_back_to": "2"
+    },
+    {
+      "fleet": "FD001",
+      "from": "1",
+      "to": "2",
+      "at": "2026-12-01T14:44:34",
+      "result": "passed",
+      "critical_call_disagreement": 0.0172,
+      "limit": 0.05,
+      "all_finite": true,
+      "near_failure_cycles": 1222,
+      "mean_abs_rul_difference_near_failure": 2.63,
+      "p95_abs_rul_difference_near_failure": 8.41,
+      "passed": true,
+      "calibration": {
+        "band_coverage": 0.8781,
+        "band_coverage_95ci": [
+          0.813,
+          0.933
+        ],
+        "previous_band_coverage": 0.9953,
+        "bootstrap_share_below_minimum": 0.207,
+        "minimum": 0.85,
+        "engines": 20,
+        "passed": true
+      }
+    }
+  ],
+  "test_confirmation_after_decision": {
+    "FD003_test": {
+      "champion": {
+        "rmse": 21.63105987644225,
+        "near_failure": 14,
+        "near_failure_flagged_critical": 4,
+        "critical_with_true_rul_21_40": 3,
+        "critical_with_true_rul_over_40": 0
+      },
+      "in_service": {
+        "rmse": 10.100043350064919,
+        "near_failure": 14,
+        "near_failure_flagged_critical": 14,
+        "critical_with_true_rul_21_40": 4,
+        "critical_with_true_rul_over_40": 0
+      }
+    },
+    "FD001_test": {
+      "champion": {
+        "rmse": 10.989454553205235,
+        "near_failure": 16,
+        "near_failure_flagged_critical": 16,
+        "critical_with_true_rul_21_40": 6,
+        "critical_with_true_rul_over_40": 0
+      },
+      "in_service": {
+        "rmse": 11.113046729902344,
+        "near_failure": 16,
+        "near_failure_flagged_critical": 16,
+        "critical_with_true_rul_21_40": 6,
+        "critical_with_true_rul_over_40": 0
+      }
+    }
+  },
+  "seed_only_variation": {
+    "critical_call_disagreement": 0.0067,
+    "limit": 0.05,
+    "all_finite": true,
+    "near_failure_cycles": 1196,
+    "mean_abs_rul_difference_near_failure": 0.75,
+    "p95_abs_rul_difference_near_failure": 2.12,
+    "passed": true,
+    "calibration": {
+      "band_coverage": 0.8762,
+      "band_coverage_95ci": [
+        0.816,
+        0.929
+      ],
+      "previous_band_coverage": 0.8781,
+      "bootstrap_share_below_minimum": 0.2,
+      "minimum": 0.85,
+      "engines": 20,
+      "passed": true
+    }
+  },
+  "suspected_fault_on_orders": {
+    "engines": 41,
+    "reference": "fingerprint fit only on the 50 FD003 training engines the challenger never trained on",
+    "reference_modes": [
+      "HPC",
+      "Fan"
+    ],
+    "reference_says_fan": 23,
+    "champion_modes": [
+      "HPC"
+    ],
+    "in_service_modes": [
+      "HPC",
+      "Fan"
+    ],
+    "champion_agrees": 18,
+    "in_service_agrees": 41
+  },
+  "before_retrain_other_routes": {
+    "near_failure": 14,
+    "far_from_failure": 59,
+    "far_split": {
+      "true_rul_61_125": {
+        "engines": 44,
+        "health_alarm_before": 34,
+        "health_alarm_after": 30,
+        "high_or_critical_before": 0,
+        "high_or_critical_after": 0
+      },
+      "true_rul_over_125": {
+        "engines": 15,
+        "health_alarm_before": 10,
+        "health_alarm_after": 9,
+        "high_or_critical_before": 0,
+        "high_or_critical_after": 0
+      }
+    },
+    "far_flagged_by_any_route_after_retrain": 39,
+    "far_high_or_critical_after_retrain": 0,
+    "far_high_or_critical": 0,
+    "far_flagged_by_any_route": 44,
+    "critical": 4,
+    "high_or_critical": 11,
+    "health_alarm_or_review": 14,
+    "flagged_by_any_route": 14
+  },
+  "learning_curve": [
+    {
+      "new_fleet_engines": 10,
+      "draws": 3,
+      "FD003_test_rmse": [
+        12.7,
+        12.01,
+        12.41
+      ],
+      "near_failure_flagged_critical": [
+        14,
+        14,
+        14
+      ],
+      "early_critical_21_40": [
+        5,
+        6,
+        4
+      ],
+      "passed_gate_check_canary": 3,
+      "passed": {
+        "gate": 3,
+        "release_check": 3,
+        "canary": 3
+      }
+    },
+    {
+      "new_fleet_engines": 20,
+      "draws": 3,
+      "FD003_test_rmse": [
+        11.93,
+        10.89,
+        10.84
+      ],
+      "near_failure_flagged_critical": [
+        14,
+        14,
+        14
+      ],
+      "early_critical_21_40": [
+        4,
+        4,
+        4
+      ],
+      "passed_gate_check_canary": 3,
+      "passed": {
+        "gate": 3,
+        "release_check": 3,
+        "canary": 3
+      }
+    },
+    {
+      "new_fleet_engines": 30,
+      "draws": 3,
+      "FD003_test_rmse": [
+        11.32,
+        11.18,
+        11.54
+      ],
+      "near_failure_flagged_critical": [
+        14,
+        14,
+        14
+      ],
+      "early_critical_21_40": [
+        5,
+        4,
+        4
+      ],
+      "passed_gate_check_canary": 3,
+      "passed": {
+        "gate": 3,
+        "release_check": 3,
+        "canary": 3
+      }
+    },
+    {
+      "new_fleet_engines": 50,
+      "draws": 1,
+      "FD003_test_rmse": [
+        10.1
+      ],
+      "near_failure_flagged_critical": [
+        14
+      ],
+      "early_critical_21_40": [
+        4
+      ],
+      "passed_gate_check_canary": 1,
+      "passed": {
+        "gate": 1,
+        "release_check": 1,
+        "canary": 1
+      }
+    }
+  ],
+  "repeat_runs": [
+    {
+      "seed": 7,
+      "gate": {
+        "champion": 15.206646813364072,
+        "challenger": 8.463629116506302
+      },
+      "promoted": true,
+      "label_free_disagreement": 0.0219,
+      "guard_band_coverage": [
+        0.9877,
+        0.8699
+      ],
+      "seed_only_disagreement": 0.0103,
+      "drill_metrics": {
+        "all feature columns shifted by one": {
+          "disagreement": 0.3339,
+          "band_coverage": 0.5946
+        },
+        "the two most important feature columns swapped": {
+          "disagreement": 0.1047,
+          "band_coverage": 0.6138
+        },
+        "one sensor's scale wrong (x10)": {
+          "disagreement": 0.1047,
+          "band_coverage": 0.7799
+        },
+        "one sensor's offset wrong (+1 standard deviation)": {
+          "disagreement": 0.0232,
+          "band_coverage": 0.8672
+        },
+        "the 90% band at 0.9x its width": {
+          "disagreement": 0.0,
+          "band_coverage": 0.8369
+        },
+        "the 90% band at 0.75x its width": {
+          "disagreement": 0.0,
+          "band_coverage": 0.7809
+        },
+        "the 90% band at half its width": {
+          "disagreement": 0.0,
+          "band_coverage": 0.655
+        }
+      },
+      "drills_blocked": {
+        "all feature columns shifted by one": true,
+        "the two most important feature columns swapped": true,
+        "one sensor's scale wrong (x10)": true,
+        "one sensor's offset wrong (+1 standard deviation)": false,
+        "the 90% band at 0.9x its width": true,
+        "the 90% band at 0.75x its width": true,
+        "the 90% band at half its width": true
+      },
+      "FD003_near_failure_critical": [
+        4,
+        14,
+        14
+      ],
+      "FD003_false_critical_21_40": [
+        3,
+        5
+      ],
+      "FD003_false_critical_over_40": [
+        0,
+        0
+      ],
+      "FD003_test_rmse": [
+        21.63105987644225,
+        10.454801355391204
+      ]
+    },
+    {
+      "seed": 123,
+      "gate": {
+        "champion": 15.342216271167178,
+        "challenger": 8.980993133023981
+      },
+      "promoted": true,
+      "label_free_disagreement": 0.0286,
+      "guard_band_coverage": [
+        0.9981,
+        0.8671
+      ],
+      "seed_only_disagreement": 0.0099,
+      "drill_metrics": {
+        "all feature columns shifted by one": {
+          "disagreement": 0.3493,
+          "band_coverage": 0.5711
+        },
+        "the two most important feature columns swapped": {
+          "disagreement": 0.1432,
+          "band_coverage": 0.344
+        },
+        "one sensor's scale wrong (x10)": {
+          "disagreement": 0.1134,
+          "band_coverage": 0.7799
+        },
+        "one sensor's offset wrong (+1 standard deviation)": {
+          "disagreement": 0.0182,
+          "band_coverage": 0.8689
+        },
+        "the 90% band at 0.9x its width": {
+          "disagreement": 0.0,
+          "band_coverage": 0.8288
+        },
+        "the 90% band at 0.75x its width": {
+          "disagreement": 0.0,
+          "band_coverage": 0.7701
+        },
+        "the 90% band at half its width": {
+          "disagreement": 0.0,
+          "band_coverage": 0.634
+        }
+      },
+      "drills_blocked": {
+        "all feature columns shifted by one": true,
+        "the two most important feature columns swapped": true,
+        "one sensor's scale wrong (x10)": true,
+        "one sensor's offset wrong (+1 standard deviation)": false,
+        "the 90% band at 0.9x its width": true,
+        "the 90% band at 0.75x its width": true,
+        "the 90% band at half its width": true
+      },
+      "FD003_near_failure_critical": [
+        4,
+        14,
+        14
+      ],
+      "FD003_false_critical_21_40": [
+        3,
+        4
+      ],
+      "FD003_false_critical_over_40": [
+        0,
+        0
+      ],
+      "FD003_test_rmse": [
+        21.63105987644225,
+        9.734693282216131
+      ]
+    }
+  ]
+}

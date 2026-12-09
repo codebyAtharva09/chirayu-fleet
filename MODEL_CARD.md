@@ -27,20 +27,20 @@ Generated from the pipeline run of 2026-11-30T13:06:40 (MLflow run `ae8e48668473
 | Ridge baseline RMSE | 15.8 | 15.3 | 14.3 | 16.5 |
 | CNN-GRU alone RMSE | 13.3 | 13.7 | 12.8 | 13.5 |
 | 90% band coverage | 0.89 | 0.91 | 0.88 | 0.90 |
-| CRITICAL recall (true RUL ≤ 15) | 10/10 | 46/46 | 10/10 | 36/36 |
+| Near failure (≤ 20 cycles left) called CRITICAL in time | 16/16 | 53/53 | 14/14 | 40/40 |
 | CRITICAL precision (true RUL ≤ 30) | 100% | 98% | 95% | 86% |
 | T² early false alarms (engines) | 4.0% | 4.2% | 6.0% | 1.6% |
 | RMSE with 5% dropouts + spikes | 11.03 | 11.17 | 10.24 | 11.28 |
 
 ## Operational evidence
 - **Closed-loop replay** of every training engine with out-of-fold models: 709 of 709 engines reached CRITICAL at least 5 cycles before failure at the agent's 20-cycle threshold, the cost optimum once a failure costs 30 or more planned visits; at 15 cycles, cheaper only below that, 708 of 709 would.
-- **Maintenance cost against the best fixed-interval schedule** (per fleet, chosen with hindsight), failure costs of 5–100 planned visits: 24–36% lower with the core CRITICAL rule (LightGBM out of fold) at 20 cycles or at a threshold chosen per fold (nested); the full agent at 20 cycles, chosen on the same replay: 32% (5×), 33% (10×), 33% (20×), 33% (50×), 33% (100×). A modelled scenario under an assumed failure cost, not a measured saving.
+- **Maintenance cost against the best fixed-interval schedule** (per fleet, chosen with hindsight), failure costs of 5–100 planned visits: 28–36% lower with the threshold chosen out of sample (nested: on four engine folds, scored on the fifth); in sample, the full agent at 20 cycles: 32% (5×), 33% (10×), 33% (20×), 33% (50×), 33% (100×). A modelled scenario under an assumed failure cost, not a measured saving.
 - **Against a weaker fixed baseline** (an interval set from the other folds' shortest life, as a planner without hindsight would; shown for completeness, the deck uses the hindsight baseline above) at 20 cycles: 36% (10×), 40% (20×), 48% (50×), 57% (100×) below fixed-interval servicing, where k× means an in-service failure costs k planned visits. Planning assumption: 50× (a safety-critical engine), where 20 cycles is the cost-optimal threshold; it would be 15 cycles at 5–20×.
 - **Agent drills** (sensor-bus failure, model outage; 5 engines each per fleet): FD001 5+5/10 routed to a human; FD002 5+5/10 routed to a human; FD003 5+5/10 routed to a human; FD004 5+5/10 routed to a human; work orders raised from untrusted data: 0; engines downgraded during a drill: 0.
 - **Retraining flow:** the reference numbers are the served bundle's, below. A lighter LightGBM-only stand-in (`rul-fleet`) runs the same drift → retrain → gate → promote → rollback loop as a smoke check inside every pipeline run; its figures differ slightly and are not quoted elsewhere.
 - **The loop on the served bundle (reference)** (`served_retrain.py`, through the API): fleet-FD001 retrained on FD001 + FD003 cut held-out FD003 RMSE 17.0 → 8.4 and was promoted with open orders carried over; near-failure FD003 test engines with a CRITICAL lower edge went 4 → 14 of 14; gross release defects were blocked by the release check before promotion, and one forced past it was rolled back in 7 s.
   Drift by two tests: PSI > 0.2 on 44% of features, Wasserstein distance > 0.1 reference spreads on 63%; the RUL predictions themselves shifted (PSI 0.12). PSI's 0.2 cut-off is an industry convention, hence the second test.
-  Label delay: a new engine's error is known only when it fails (median 218 cycles later). A model of the champion's own error, trained on reference engines it never saw, estimated its RMSE on the new engines as they arrived at 10.8–11.9 by batch, against 10.5 on its own fleet; the realised RMSE, known only after the failures, was 11.8–15.9. The estimate under-reads the new fault mode, which is concept drift an error model cannot see from inputs; that is why the trigger acts on input drift and realised error, and the estimate is shown only as an early hint.
+  Label delay (measured on the stand-in loop): a new engine's error is known only when it fails (median 218 cycles later). A model of the champion's own error, trained on reference engines it never saw, estimated its RMSE on the new engines as they arrived at 10.8–11.9 by batch, against 10.5 on its own fleet; the realised RMSE, known only after the failures, was 11.8–15.9. The estimate under-reads the new fault mode, which is concept drift an error model cannot see from inputs; that is why the trigger acts on input drift and realised error, and the estimate is shown only as an early hint.
 
 ## Alarm management (ISA-18.2 terms; full-life replay of every training machine)
 

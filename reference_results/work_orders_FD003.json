@@ -1,0 +1,1882 @@
+[
+  {
+    "wo_id": "WO-FD003-001-L1",
+    "unit": 1,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 224,
+    "due_in_cycles": 19,
+    "rul_estimate": 48.2,
+    "rul_interval_90": [
+      39.6,
+      57.6
+    ],
+    "health_score": 57.47,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        224,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-001",
+    "functional_location": "FLEET/FD003/UNIT-001",
+    "required_by_cycle": 252,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -13.9
+      ],
+      [
+        "s11",
+        -11.4
+      ],
+      [
+        "s14",
+        -4.5
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-002-L1",
+    "unit": 2,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 120,
+    "due_in_cycles": 16,
+    "rul_estimate": 52.3,
+    "rul_interval_90": [
+      36.9,
+      70.9
+    ],
+    "health_score": 3.61,
+    "top_sensors": [
+      "s11",
+      "s12",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        120,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-002",
+    "functional_location": "FLEET/FD003/UNIT-002",
+    "required_by_cycle": 140,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -14.1
+      ],
+      [
+        "s4",
+        -13.4
+      ],
+      [
+        "age",
+        -6.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-003-L1",
+    "unit": 3,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 209,
+    "due_in_cycles": 3,
+    "rul_estimate": 31.8,
+    "rul_interval_90": [
+      23.2,
+      41.2
+    ],
+    "health_score": 71.74,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        209,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-003",
+    "functional_location": "FLEET/FD003/UNIT-003",
+    "required_by_cycle": 237,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -19.0
+      ],
+      [
+        "s11",
+        -16.6
+      ],
+      [
+        "s9",
+        -5.9
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-008-L1",
+    "unit": 8,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 189,
+    "due_in_cycles": 14,
+    "rul_estimate": 50.2,
+    "rul_interval_90": [
+      34.8,
+      68.7
+    ],
+    "health_score": 6.99,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s7"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        189,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-008",
+    "functional_location": "FLEET/FD003/UNIT-008",
+    "required_by_cycle": 206,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -16.9
+      ],
+      [
+        "s4",
+        -16.8
+      ],
+      [
+        "s2",
+        -5.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-014-L1",
+    "unit": 14,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 143,
+    "due_in_cycles": 17,
+    "rul_estimate": 28.4,
+    "rul_interval_90": [
+      19.8,
+      37.8
+    ],
+    "health_score": 11.77,
+    "top_sensors": [
+      "s11",
+      "s7",
+      "s12"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        143,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        167,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-014",
+    "functional_location": "FLEET/FD003/UNIT-014",
+    "required_by_cycle": 186,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -20.7
+      ],
+      [
+        "s11",
+        -20.0
+      ],
+      [
+        "s2",
+        -6.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-021-L1",
+    "unit": 21,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 222,
+    "due_in_cycles": 9,
+    "rul_estimate": 17.0,
+    "rul_interval_90": [
+      12.4,
+      21.3
+    ],
+    "health_score": 229.67,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        222,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        253,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-021",
+    "functional_location": "FLEET/FD003/UNIT-021",
+    "required_by_cycle": 272,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -26.8
+      ],
+      [
+        "s11",
+        -20.7
+      ],
+      [
+        "s2",
+        -6.5
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-024-L1",
+    "unit": 24,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 429,
+    "due_in_cycles": 0,
+    "rul_estimate": 8.5,
+    "rul_interval_90": [
+      3.8,
+      12.8
+    ],
+    "health_score": 252.42,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        429,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        452,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-024",
+    "functional_location": "FLEET/FD003/UNIT-024",
+    "required_by_cycle": 469,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 6,
+    "rul_drivers": [
+      [
+        "s4",
+        -28.3
+      ],
+      [
+        "s11",
+        -25.5
+      ],
+      [
+        "s17",
+        -9.2
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-025-L1",
+    "unit": 25,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 168,
+    "due_in_cycles": 18,
+    "rul_estimate": 53.8,
+    "rul_interval_90": [
+      38.4,
+      72.4
+    ],
+    "health_score": 4.7,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s7"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        168,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-025",
+    "functional_location": "FLEET/FD003/UNIT-025",
+    "required_by_cycle": 187,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -16.5
+      ],
+      [
+        "s11",
+        -15.3
+      ],
+      [
+        "s15",
+        -4.2
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-026-L1",
+    "unit": 26,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 103,
+    "due_in_cycles": 3,
+    "rul_estimate": 12.7,
+    "rul_interval_90": [
+      8.1,
+      17.0
+    ],
+    "health_score": 33.53,
+    "top_sensors": [
+      "s14",
+      "s11",
+      "s12"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        103,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        115,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-026",
+    "functional_location": "FLEET/FD003/UNIT-026",
+    "required_by_cycle": 133,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -27.3
+      ],
+      [
+        "s11",
+        -23.0
+      ],
+      [
+        "s2",
+        -6.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-038-L1",
+    "unit": 38,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 110,
+    "due_in_cycles": 16,
+    "rul_estimate": 25.4,
+    "rul_interval_90": [
+      16.8,
+      34.8
+    ],
+    "health_score": 12.12,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s17"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        110,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        133,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-038",
+    "functional_location": "FLEET/FD003/UNIT-038",
+    "required_by_cycle": 149,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -24.8
+      ],
+      [
+        "s11",
+        -18.5
+      ],
+      [
+        "s2",
+        -5.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-039-L1",
+    "unit": 39,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 268,
+    "due_in_cycles": 0,
+    "rul_estimate": 10.1,
+    "rul_interval_90": [
+      5.5,
+      14.4
+    ],
+    "health_score": 340.62,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        268,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        291,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-039",
+    "functional_location": "FLEET/FD003/UNIT-039",
+    "required_by_cycle": 309,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 1,
+    "rul_drivers": [
+      [
+        "s4",
+        -28.8
+      ],
+      [
+        "s11",
+        -23.8
+      ],
+      [
+        "s17",
+        -7.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-040-L1",
+    "unit": 40,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 298,
+    "due_in_cycles": 11,
+    "rul_estimate": 40.3,
+    "rul_interval_90": [
+      31.6,
+      49.7
+    ],
+    "health_score": 101.06,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        298,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-040",
+    "functional_location": "FLEET/FD003/UNIT-040",
+    "required_by_cycle": 324,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -18.4
+      ],
+      [
+        "s11",
+        -14.8
+      ],
+      [
+        "s2",
+        -5.9
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-046-L1",
+    "unit": 46,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 137,
+    "due_in_cycles": 2,
+    "rul_estimate": 8.7,
+    "rul_interval_90": [
+      4.0,
+      13.0
+    ],
+    "health_score": 222.25,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        137,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        164,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-046",
+    "functional_location": "FLEET/FD003/UNIT-046",
+    "required_by_cycle": 182,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -27.1
+      ],
+      [
+        "s11",
+        -23.1
+      ],
+      [
+        "s2",
+        -6.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-048-L1",
+    "unit": 48,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 170,
+    "due_in_cycles": 17,
+    "rul_estimate": 52.8,
+    "rul_interval_90": [
+      37.4,
+      71.4
+    ],
+    "health_score": 4.57,
+    "top_sensors": [
+      "s15",
+      "s11",
+      "s17"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        170,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-048",
+    "functional_location": "FLEET/FD003/UNIT-048",
+    "required_by_cycle": 196,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -16.1
+      ],
+      [
+        "s11",
+        -10.5
+      ],
+      [
+        "s17",
+        -6.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-050-L1",
+    "unit": 50,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 100,
+    "due_in_cycles": 4,
+    "rul_estimate": 13.2,
+    "rul_interval_90": [
+      8.6,
+      17.5
+    ],
+    "health_score": 15.4,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s17"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        100,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        132,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-050",
+    "functional_location": "FLEET/FD003/UNIT-050",
+    "required_by_cycle": 151,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -27.3
+      ],
+      [
+        "s11",
+        -23.8
+      ],
+      [
+        "s17",
+        -7.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-055-L1",
+    "unit": 55,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 202,
+    "due_in_cycles": 21,
+    "rul_estimate": 49.7,
+    "rul_interval_90": [
+      41.1,
+      59.1
+    ],
+    "health_score": 8.68,
+    "top_sensors": [
+      "s11",
+      "s7",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        202,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-055",
+    "functional_location": "FLEET/FD003/UNIT-055",
+    "required_by_cycle": 224,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -19.0
+      ],
+      [
+        "s11",
+        -16.8
+      ],
+      [
+        "s2",
+        -5.1
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-058-L1",
+    "unit": 58,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 115,
+    "due_in_cycles": 17,
+    "rul_estimate": 52.9,
+    "rul_interval_90": [
+      37.5,
+      71.4
+    ],
+    "health_score": 4.9,
+    "top_sensors": [
+      "s11",
+      "s12",
+      "s2"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        115,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-058",
+    "functional_location": "FLEET/FD003/UNIT-058",
+    "required_by_cycle": 136,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -16.7
+      ],
+      [
+        "age",
+        -8.8
+      ],
+      [
+        "s2",
+        -4.6
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-059-L1",
+    "unit": 59,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 142,
+    "due_in_cycles": 20,
+    "rul_estimate": 49.2,
+    "rul_interval_90": [
+      40.5,
+      58.5
+    ],
+    "health_score": 9.33,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s12"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        142,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-059",
+    "functional_location": "FLEET/FD003/UNIT-059",
+    "required_by_cycle": 169,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -13.6
+      ],
+      [
+        "s2",
+        -6.1
+      ],
+      [
+        "s11",
+        -5.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-064-L1",
+    "unit": 64,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 245,
+    "due_in_cycles": 17,
+    "rul_estimate": 27.8,
+    "rul_interval_90": [
+      19.1,
+      37.2
+    ],
+    "health_score": 174.33,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        245,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        270,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-064",
+    "functional_location": "FLEET/FD003/UNIT-064",
+    "required_by_cycle": 288,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -19.5
+      ],
+      [
+        "s11",
+        -17.7
+      ],
+      [
+        "s9",
+        -6.4
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-071-L1",
+    "unit": 71,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 353,
+    "due_in_cycles": 3,
+    "rul_estimate": 32.6,
+    "rul_interval_90": [
+      24.0,
+      42.0
+    ],
+    "health_score": 126.14,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        353,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-071",
+    "functional_location": "FLEET/FD003/UNIT-071",
+    "required_by_cycle": 370,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -24.9
+      ],
+      [
+        "s11",
+        -18.5
+      ],
+      [
+        "s2",
+        -6.5
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-072-L1",
+    "unit": 72,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 219,
+    "due_in_cycles": 19,
+    "rul_estimate": 47.8,
+    "rul_interval_90": [
+      39.1,
+      57.2
+    ],
+    "health_score": 70.37,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        219,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-072",
+    "functional_location": "FLEET/FD003/UNIT-072",
+    "required_by_cycle": 251,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -15.9
+      ],
+      [
+        "s11",
+        -11.8
+      ],
+      [
+        "s12",
+        -4.3
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-075-L1",
+    "unit": 75,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 183,
+    "due_in_cycles": 16,
+    "rul_estimate": 45.2,
+    "rul_interval_90": [
+      36.5,
+      54.5
+    ],
+    "health_score": 53.84,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        183,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-075",
+    "functional_location": "FLEET/FD003/UNIT-075",
+    "required_by_cycle": 207,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -16.2
+      ],
+      [
+        "s11",
+        -12.0
+      ],
+      [
+        "s9",
+        -4.6
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-076-L1",
+    "unit": 76,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 155,
+    "due_in_cycles": 15,
+    "rul_estimate": 27.4,
+    "rul_interval_90": [
+      18.7,
+      36.7
+    ],
+    "health_score": 19.6,
+    "top_sensors": [
+      "s11",
+      "s12",
+      "s4"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        155,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        177,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-076",
+    "functional_location": "FLEET/FD003/UNIT-076",
+    "required_by_cycle": 195,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -24.5
+      ],
+      [
+        "s11",
+        -19.8
+      ],
+      [
+        "s2",
+        -6.2
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-078-L1",
+    "unit": 78,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 243,
+    "due_in_cycles": 8,
+    "rul_estimate": 21.3,
+    "rul_interval_90": [
+      16.7,
+      25.6
+    ],
+    "health_score": 151.65,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        243,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        268,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-078",
+    "functional_location": "FLEET/FD003/UNIT-078",
+    "required_by_cycle": 287,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -26.3
+      ],
+      [
+        "s11",
+        -19.3
+      ],
+      [
+        "s2",
+        -7.2
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-079-L1",
+    "unit": 79,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 139,
+    "due_in_cycles": 12,
+    "rul_estimate": 19.4,
+    "rul_interval_90": [
+      14.8,
+      23.7
+    ],
+    "health_score": 15.17,
+    "top_sensors": [
+      "s11",
+      "s4",
+      "s2"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        139,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        163,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-079",
+    "functional_location": "FLEET/FD003/UNIT-079",
+    "required_by_cycle": 182,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -27.1
+      ],
+      [
+        "s11",
+        -23.5
+      ],
+      [
+        "s2",
+        -6.9
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-081-L1",
+    "unit": 81,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 125,
+    "due_in_cycles": 10,
+    "rul_estimate": 17.0,
+    "rul_interval_90": [
+      12.3,
+      21.3
+    ],
+    "health_score": 123.03,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        125,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        146,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-081",
+    "functional_location": "FLEET/FD003/UNIT-081",
+    "required_by_cycle": 165,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -22.7
+      ],
+      [
+        "s11",
+        -18.2
+      ],
+      [
+        "s9",
+        -6.7
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-082-L1",
+    "unit": 82,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 151,
+    "due_in_cycles": 0,
+    "rul_estimate": 3.3,
+    "rul_interval_90": [
+      0.0,
+      7.6
+    ],
+    "health_score": 213.76,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s11"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        151,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        168,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-082",
+    "functional_location": "FLEET/FD003/UNIT-082",
+    "required_by_cycle": 187,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 7,
+    "rul_drivers": [
+      [
+        "s4",
+        -28.7
+      ],
+      [
+        "s11",
+        -25.7
+      ],
+      [
+        "s17",
+        -7.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-086-L1",
+    "unit": 86,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 137,
+    "due_in_cycles": 8,
+    "rul_estimate": 19.3,
+    "rul_interval_90": [
+      14.6,
+      23.6
+    ],
+    "health_score": 43.71,
+    "top_sensors": [
+      "s9",
+      "s14",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        137,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        163,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-086",
+    "functional_location": "FLEET/FD003/UNIT-086",
+    "required_by_cycle": 182,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -24.1
+      ],
+      [
+        "s11",
+        -18.3
+      ],
+      [
+        "s17",
+        -6.7
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-089-L1",
+    "unit": 89,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 115,
+    "due_in_cycles": 11,
+    "rul_estimate": 40.5,
+    "rul_interval_90": [
+      31.8,
+      49.8
+    ],
+    "health_score": 20.82,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s9"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        115,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-089",
+    "functional_location": "FLEET/FD003/UNIT-089",
+    "required_by_cycle": 131,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s11",
+        -13.1
+      ],
+      [
+        "age",
+        -7.8
+      ],
+      [
+        "s9",
+        -7.0
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-090-L1",
+    "unit": 90,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 202,
+    "due_in_cycles": 25,
+    "rul_estimate": 61.2,
+    "rul_interval_90": [
+      45.8,
+      79.7
+    ],
+    "health_score": 23.36,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        202,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-090",
+    "functional_location": "FLEET/FD003/UNIT-090",
+    "required_by_cycle": 231,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -17.1
+      ],
+      [
+        "s11",
+        -9.5
+      ],
+      [
+        "s9",
+        -5.0
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-092-L1",
+    "unit": 92,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 225,
+    "due_in_cycles": 5,
+    "rul_estimate": 14.0,
+    "rul_interval_90": [
+      9.3,
+      18.3
+    ],
+    "health_score": 200.65,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        225,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        253,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-092",
+    "functional_location": "FLEET/FD003/UNIT-092",
+    "required_by_cycle": 271,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -27.7
+      ],
+      [
+        "s11",
+        -20.9
+      ],
+      [
+        "s17",
+        -6.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-094-L1",
+    "unit": 94,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 279,
+    "due_in_cycles": 0,
+    "rul_estimate": 6.9,
+    "rul_interval_90": [
+      2.3,
+      11.2
+    ],
+    "health_score": 234.78,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        279,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        313,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-094",
+    "functional_location": "FLEET/FD003/UNIT-094",
+    "required_by_cycle": 331,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 2,
+    "rul_drivers": [
+      [
+        "s4",
+        -28.9
+      ],
+      [
+        "s11",
+        -25.7
+      ],
+      [
+        "s17",
+        -8.9
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-098-L1",
+    "unit": 98,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 146,
+    "due_in_cycles": 8,
+    "rul_estimate": 17.7,
+    "rul_interval_90": [
+      13.1,
+      22.0
+    ],
+    "health_score": 75.28,
+    "top_sensors": [
+      "s14",
+      "s9",
+      "s11"
+    ],
+    "suspected_fault": "HPC",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        146,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        171,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-098",
+    "functional_location": "FLEET/FD003/UNIT-098",
+    "required_by_cycle": 190,
+    "problem": "HPC degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -22.1
+      ],
+      [
+        "s11",
+        -21.2
+      ],
+      [
+        "s17",
+        -8.5
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-099-L1",
+    "unit": 99,
+    "priority": "P1",
+    "severity": "CRITICAL",
+    "opened_cycle": 243,
+    "due_in_cycles": 0,
+    "rul_estimate": 8.7,
+    "rul_interval_90": [
+      4.0,
+      13.0
+    ],
+    "health_score": 255.76,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Remove from service at next stop; inspect for the suspected fault",
+    "rule": "R1 RUL lower bound <= 20",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        243,
+        "OPENED",
+        "HIGH"
+      ],
+      [
+        269,
+        "ESCALATED",
+        "CRITICAL"
+      ]
+    ],
+    "equipment_id": "FD003-099",
+    "functional_location": "FLEET/FD003/UNIT-099",
+    "required_by_cycle": 288,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 1,
+    "rul_drivers": [
+      [
+        "s4",
+        -28.9
+      ],
+      [
+        "s11",
+        -25.7
+      ],
+      [
+        "s2",
+        -7.8
+      ]
+    ]
+  },
+  {
+    "wo_id": "WO-FD003-100-L1",
+    "unit": 100,
+    "priority": "P2",
+    "severity": "HIGH",
+    "opened_cycle": 227,
+    "due_in_cycles": 1,
+    "rul_estimate": 29.5,
+    "rul_interval_90": [
+      20.8,
+      38.8
+    ],
+    "health_score": 158.47,
+    "top_sensors": [
+      "s12",
+      "s7",
+      "s14"
+    ],
+    "suspected_fault": "Fan",
+    "action": "Plan shop visit before due cycle; reserve parts and slot",
+    "rule": "R2 RUL lower bound <= 40",
+    "model_version": "fleet-FD003 v10",
+    "history": [
+      [
+        227,
+        "OPENED",
+        "HIGH"
+      ]
+    ],
+    "equipment_id": "FD003-100",
+    "functional_location": "FLEET/FD003/UNIT-100",
+    "required_by_cycle": 248,
+    "problem": "Fan degradation (predicted)",
+    "cause": "suspected; to be confirmed at inspection",
+    "approval_required": "",
+    "overdue_by": 0,
+    "rul_drivers": [
+      [
+        "s4",
+        -18.1
+      ],
+      [
+        "s11",
+        -16.9
+      ],
+      [
+        "s14",
+        -5.6
+      ]
+    ]
+  }
+]

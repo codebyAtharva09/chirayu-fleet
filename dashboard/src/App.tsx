@@ -262,7 +262,7 @@ function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (i
     <div className="big-numbers">
       <Panel className="big"><b>{FD001_DATA.orders.length}</b><h3>work orders, no person assigning them</h3><p>Opened and escalated by the agent across the 100 FD001 test engines.</p></Panel>
       <Panel className="big"><b>{results.near_failure_in_time[0]}/{results.near_failure_in_time[1]}</b><h3>engines near failure called CRITICAL in time</h3><p>Every test engine whose record ends within 20 cycles of failure, across all four NASA fleets.</p></Panel>
-      <Panel className="big"><b>24–36%</b><h3>lower modelled maintenance cost</h3><p>Than the best fixed-interval schedule (chosen with hindsight), threshold not tuned on the engines scored. A scenario, not a measured saving.</p></Panel>
+      <Panel className="big"><b>28–36%</b><h3>lower modelled maintenance cost</h3><p>Than the best fixed-interval schedule (chosen with hindsight), threshold chosen out of sample. A scenario, not a measured saving.</p></Panel>
     </div>
 
     <Panel className="how">
@@ -325,7 +325,7 @@ function Overview({ fd, t, openEngine }: { fd: FleetData; t: number; openEngine:
       <Panel className="kpi-card"><div className="kpi-label">Error on the official test set</div><div className="kpi-value primary">{fd.result.rmse.toFixed(2)} <small>cycles</small></div>
         <div className="kpi-detail">{fd.name} RMSE, truth capped at 125 · Ridge baseline {fd.result.ridge.toFixed(1)}</div></Panel>
       <Panel className="kpi-card"><div className="kpi-label">Modelled maintenance cost <span title="A scenario under an assumed failure cost, not a measured saving"><Icon name="info" size={14} /></span></div>
-        <div className="kpi-value primary">24–36% <small>lower</small></div><div className="kpi-detail">than the best fixed schedule · out-of-fold protocols</div></Panel>
+        <div className="kpi-value primary">28–36% <small>lower</small></div><div className="kpi-detail">than the best fixed schedule · threshold chosen out of sample</div></Panel>
     </div>
 
     <div className="overview-grid">
@@ -569,7 +569,7 @@ function MLOps() {
               <span>{Math.round(f.coverage * 100)}%</span><span>{f.critical_recall[0]}/{f.critical_recall[1]}</span></div>
           ))}
         </div>
-        <p className="fine">CRITICAL recall: engines with 15 cycles or less left that were already CRITICAL.</p>
+        <p className="fine">CRITICAL recall: engines whose record ends within 20 cycles of failure that were CRITICAL in time (every cycle replayed).</p>
       </Panel>
       <Panel>
         <Heading title="Most drifted features" sub="Population stability index on the new fleet; above 0.2 counts as drifted." />

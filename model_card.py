@@ -137,8 +137,9 @@ def main():
     row("Ridge baseline RMSE", lambda s: f"{S[s]['test']['ridge']['rmse']:.1f}")
     row("CNN-GRU alone RMSE", lambda s: f"{S[s]['test']['cnn']['rmse']:.1f}")
     row("90% band coverage", lambda s: f"{S[s]['conformal']['coverage_test_last_cycle']:.2f}")
-    row("CRITICAL recall (true RUL ≤ 15)", lambda s: "{}/{}".format(S[s]['test_fleet_snapshot']['true_rul_le_15_flagged_critical'],
-                                                                      S[s]['test_fleet_snapshot']['true_rul_le_15']))
+    if FC:  # near failure = the engine's record ends within 20 cycles of failure; CRITICAL by then (every cycle replayed)
+        row("Near failure (≤ 20 cycles left) called CRITICAL in time", lambda s: "{}/{}".format(
+            FC[s]['test_trajectories']['of_those_flagged_critical_in_time'], FC[s]['test_trajectories']['engines_ending_within_20_cycles']))
     row("CRITICAL precision (true RUL ≤ 30)", lambda s: pct(S[s]['test_fleet_snapshot']['critical_precision_true_rul_le_30']))
     row("T² early false alarms (engines)", lambda s: f"{S[s]['health']['false_alarm_engines_first_50_cycles']:.1%}")
     row("RMSE with 5% dropouts + spikes", lambda s: f"{S[s]['robustness']['rmse_corrupted']:.2f}")
@@ -150,10 +151,10 @@ def main():
         f" of {sum(S[s]['agent_replay']['lower_bound']['engines'] for s in SUBSETS)} engines reached CRITICAL at least 5 cycles before failure"
         + late_text(S, SUBSETS) + safety_text(R) + ".",
         (f"- **Maintenance cost against the best fixed-interval schedule** (per fleet, chosen with hindsight), failure costs "
-         "of 5–100 planned visits: " + "{:.0f}–{:.0f}%".format(100 * min(v["saving_threshold_20_vs_best_fixed"] for v in FC["cost_threshold_chosen_out_of_sample"].values()),
+         "of 5–100 planned visits: " + "{:.0f}–{:.0f}%".format(100 * min(v["saving_nested_vs_best_fixed"] for v in FC["cost_threshold_chosen_out_of_sample"].values()),
                                               100 * max(v["saving_nested_vs_best_fixed"] for v in FC["cost_threshold_chosen_out_of_sample"].values()))
-         + " lower with the core CRITICAL rule (LightGBM out of fold) at 20 cycles or at a threshold chosen per fold (nested); "
-         "the full agent at 20 cycles, chosen on the same replay: "
+         + " lower with the threshold chosen out of sample (nested: on four engine folds, scored on the fifth); in sample, "
+         "the full agent at 20 cycles: "
          + ", ".join(f"{v['saving_vs_best_fixed']:.0%} ({k}×)" for k, v in FC["cost_vs_best_fixed_interval"].items())
          + ". A modelled scenario under an assumed failure cost, not a measured saving." if FC else ""),
         f"- **Against a weaker fixed baseline** (an interval set from the other folds' shortest life, as a planner without "
@@ -204,7 +205,7 @@ def main():
             ld = d["label_delay"]
             est = [round(r["estimated_rmse"], 1) for r in ld["batches"]]
             real = [round(r["realised_rmse"], 1) for r in ld["batches"]]
-            lines.append(f"  Label delay: a new engine's error is known only when it fails (median "
+            lines.append(f"  Label delay (measured on the stand-in loop): a new engine's error is known only when it fails (median "
                          f"{ld['median_cycles_until_labels']:.0f} cycles later). A model of the champion's own error, "
                          f"trained on reference engines it never saw, estimated its RMSE on the new engines as they "
                          f"arrived at {min(est)}–{max(est)} by batch, against {ld['reference_rmse_realised']:.1f} on its "

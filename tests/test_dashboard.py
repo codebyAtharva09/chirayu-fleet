@@ -17,12 +17,15 @@ from pm.data import default_data_dir
 DATA = default_data_dir()
 
 
-ONBOARDED = sorted(p.parent.name for p in (ROOT / "artifacts" / "fleets").glob("*/results.json"))
+SUBSETS_CMAPSS = ["FD001", "FD002", "FD003", "FD004"]
+ONBOARDED = ["COMP"]  # the simulated compressor fleet (run_all.py --fleet-demo); skipped until it is onboarded
 
 
 @pytest.mark.skipif(not (ROOT / "artifacts" / "results.json").exists(), reason="run the pipeline first")
 @pytest.mark.parametrize("subset", ["FD001", "FD002", "FD003", "FD004", *ONBOARDED])
 def test_dashboard_renders(subset):
+    if subset not in SUBSETS_CMAPSS and not (ROOT / "artifacts" / "fleets" / subset / "results.json").exists():
+        pytest.skip("onboard the fleet first: python run_all.py --data data/CMAPSSData.zip --fleet-demo")
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=120).run()

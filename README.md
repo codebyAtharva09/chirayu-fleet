@@ -9,7 +9,7 @@
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-92%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-93%20passing-brightgreen)
 ![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
 ![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
@@ -41,8 +41,8 @@ sets are used only for scoring.
 | Ridge baseline RMSE | 15.8 | 15.3 | 14.3 | 16.5 |
 | 90% band coverage | 0.89 | 0.91 | 0.88 | 0.90 |
 | RMSE near failure (true RUL ≤ 30) | 3.1 | 2.6 | 2.4 | 4.6 |
-| CRITICAL recall (true RUL ≤ 15) | 10/10 | 46/46 | 10/10 | 36/36 |
-| CRITICAL precision (true RUL ≤ 30) | 100% | 98% | 95% | 86% |
+| Near failure (≤ 20 cycles left) called CRITICAL in time | 16/16 | 53/53 | 14/14 | 40/40 |
+| CRITICAL precision (truly ≤ 30 cycles left) | 100% | 98% | 95% | 86% |
 
 **Decisions, not just predictions.**
 - **On unseen test engines** (never used to fit or choose anything), followed cycle by cycle: all **123 of 123**
@@ -51,9 +51,10 @@ sets are used only for scoring.
 - **Out-of-fold replay of all 709 training engines:** 709 of 709 reached CRITICAL at least 5 cycles before failure,
   with a median lead of 27–31 cycles and 86–88% of useful life used. The 20-cycle threshold was chosen on this replay
   (the cost optimum once a failure costs 30 or more planned visits), so the test-engine result is the independent one.
-- **Modelled maintenance cost: 24–36% lower than the best fixed-interval schedule** for each fleet, even one chosen
-  with hindsight, for failure costs of 5–100 planned visits, by the core CRITICAL rule scored out of fold at 20 cycles or at a threshold
-  chosen per fold (32–33% for the full agent on the replay where 20 was chosen; deck Annexure E). It is a scenario under an assumed cost ratio, not a
+- **Modelled maintenance cost: 28–36% lower than the best fixed-interval schedule** for each fleet, even one chosen
+  with hindsight, for failure costs of 5–100 planned visits, with the CRITICAL threshold chosen out of sample (nested:
+  chosen on four engine folds, scored on the fifth). In sample, where 20 was chosen: 32–33% for the full agent, 24–33% for
+  the bare rule (deck Annexure E). It is a scenario under an assumed cost ratio, not a
   measured saving; a pilot measures the real ratio.
 
 **Integrity checks, published with the results:**
@@ -138,7 +139,7 @@ retrained on FD001 + new FD003 engines, through the running API, in a scratch re
 fold of engines the CRITICAL threshold is chosen by models and bands refit without that fold, then applied to it;
 the saving against the best fixed schedule (chosen with hindsight) is 28–36% for failure costs of 5–100
 planned visits, with 1–4 failures in 709 engines (4 when a failure costs only 5 visits; core CRITICAL rule,
-LightGBM out of fold; the preprocessing and the tuned LightGBM settings are shared across folds).
+LightGBM out of fold; the preprocessing and the LightGBM settings are shared across folds).
 The bare CRITICAL rule fixed at 20 cycles, under the same protocol, saves 24–33%. So the saving is 24–36% depending on the
 protocol, against the strongest fixed baseline there is.
 
@@ -147,9 +148,9 @@ Other release safeguards:
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine takes NASA's
   data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 31 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
-  LightGBM test RMSE 11.04. The other 61 tests need the trained models and run locally after `run_all.py` (all 92
-  pass; the 2 compressor-fleet tests need `--fleet-demo`). Dependabot reports new package versions weekly.
-- **Label delay:** before the new engines fail, their error is estimated without labels; under a new fault mode that
+  LightGBM test RMSE 11.04. The other 62 tests need the trained models and run locally after `run_all.py` (all 93
+  pass; the 3 compressor-fleet tests need `--fleet-demo`). Dependabot reports new package versions weekly.
+- **Label delay** (measured on the lighter stand-in loop, `results.json` drift_demo): before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
 - **Follows the registry:** the running API picks up a promotion within the 5 s alias refresh (1.5 s in the recorded demo, 5.3 s in another run); a release that
@@ -170,12 +171,14 @@ python demo.py --dashboard                                # the whole loop live,
 ```
 
 - **The data folder:** `run_all.py` extracts the 12 C-MAPSS files into a folder next to the zip. The other commands
-  take that folder (`data/CMAPSSData`), written `../data/CMAPSS` in the examples below.
+  take that folder, `data/CMAPSSData`.
 - **Run time:** on a laptop GPU (RTX 4050) the pipeline takes about 11 minutes; `--analysis` adds about 40, served-model
-  retraining about 50, the edge checks about 25 and the tests about 9 (fresh-clone run of 3–4 Dec). Without a GPU it trains on CPU
-  automatically, more slowly. `requirements.txt` pins PyTorch 2.7.1 with CUDA 12.8, which runs on RTX 40- and
-  50-series GPUs and on the CPU (NVIDIA driver 570 or newer for the GPU). The full run with tests passes on an
-  RTX 5070 laptop GPU in about 50 minutes.
+  retraining about 50, the edge checks about 25 and the tests about 9, so about 2 h 15 min in all with `--analysis`
+  (fresh-clone run of 3–4 Dec). Without a GPU it trains on CPU automatically, more slowly; CI's FD001 quick run takes
+  about 6 minutes on CPU. To check the published numbers without training, run `python verify_results.py --artifacts
+  reference_results` (seconds): it recomputes RMSE, NASA score and band coverage from NASA's answer files. `requirements.txt` pins PyTorch 2.7.1 with CUDA 12.8, which runs on RTX 40- and
+  50-series GPUs and on the CPU (NVIDIA driver 570 or newer for the GPU). The run without `--analysis`, tests included,
+  passes on an RTX 5070 laptop GPU in about 50 minutes.
 - **Reproduction tolerance:** LightGBM reproduces exactly on any machine. The CNN-GRU does not: its out-of-fold error
   differs slightly between GPUs and the CPU, so the blend weight chosen from it (in steps of 0.05) can differ, and
   with it the band and a handful of decisions. Measured on the same code:
@@ -200,21 +203,21 @@ python demo.py --dashboard                                # the whole loop live,
 
 | Command | What it does |
 |---|---|
-| `python run_experiments.py --data ../data/CMAPSS` | the pipeline alone; `--quick` is an FD001 smoke test that never replaces the served models |
+| `python run_experiments.py --data data/CMAPSSData` | the pipeline alone; `--quick` is an FD001 smoke test that never replaces the served models |
 | `python demo.py --dashboard` | the loop live in about 3 minutes, on scratch copies. Steps: work orders open and escalate; a sensor-bus failure goes to a human; technicians acknowledge and close; a new fleet makes the served model retrain, pass its gate and release check, and score in shadow before the running API switches to it; a broken release forced live is rolled back by the service itself; a restart restores every engine |
 | `uvicorn api:app --port 8000` | maintenance API (docs at `/docs`): streaming readings, automatic work orders with a CMMS lifecycle, human review queue, shadow scoring; restart-safe (every reading and order is stored) |
 | `streamlit run dashboard.py` | technician console, live fleet replay, work orders, engine replay, model health, cost, registry |
 | `dashboard/` (React) | fleet console connected to the API: fleet overview, engine X-ray, technician console, MLOps story, and a live tab that streams NASA test readings to the service (see `dashboard/README.md`) |
 | `python fleet_sim.py --fleet FD001 --engines 5` | telematics simulator that streams engines to the API cycle by cycle |
 | `python served_retrain.py` | the retraining loop on the served `fleet-FD001` bundle through the API, with a label-free release check and a release drill |
-| `python retrain.py --data ../data/CMAPSS --watch inbox` | retraining on arrival: a batch dropped in `inbox/` is contract-checked, then drift → retrain → gate → promote → rollback |
-| `python verify_results.py --data ../data/CMAPSS` | recomputes RMSE, NASA score and band coverage from NASA's answer files and checks the recorded input-file hashes |
-| `python analysis.py --data ../data/CMAPSS` | ablations, shuffled-target control, 5-seed spread, bootstrap intervals, error by remaining life, regime and history length |
+| `python retrain.py --data data/CMAPSSData --watch inbox` | retraining on arrival: a batch dropped in `inbox/` is contract-checked, then drift → retrain → gate → promote → rollback |
+| `python verify_results.py --data data/CMAPSSData` | recomputes RMSE, NASA score and band coverage from NASA's answer files and checks the recorded input-file hashes |
+| `python analysis.py --data data/CMAPSSData` | ablations, shuffled-target control, 5-seed spread, bootstrap intervals, error by remaining life, regime and history length |
 | `python onboard.py --mapping fleets/compressor.json ...` | onboards a new machine type from a JSON mapping of its columns |
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
-| `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
+| `python tune.py --data data/CMAPSSData` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 92 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 93 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; pipeline then API in one container (the image carries the NASA zip): `docker run -p 8000:8000 chirayu-fleet sh -c "python run_all.py --data data/CMAPSSData.zip --skip-tests && uvicorn api:app --host 0.0.0.0 --port 8000"` |
 
 ## What runs

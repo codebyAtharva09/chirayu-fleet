@@ -59,7 +59,7 @@ def main():
         snap, t = s["test_fleet_snapshot"], s["test"]
         fleets[x] = {"rmse": t["ens"]["rmse"], "ridge": t["ridge"]["rmse"], "nasa": t["ens"]["nasa_score"],
                      "coverage": s["conformal"]["coverage_test_last_cycle"], "rmse_uncapped": t["ens"]["rmse_uncapped_truth"],
-                     "critical_recall": [snap["true_rul_le_15_flagged_critical"], snap["true_rul_le_15"]],
+                     "critical_recall": [FC[x]["test_trajectories"]["of_those_flagged_critical_in_time"], FC[x]["test_trajectories"]["engines_ending_within_20_cycles"]],
                      "critical_precision": snap["critical_precision_true_rul_le_30"], "engines": sum(snap["levels"].values()),
                      "detected_before_failure": s["health"]["detected_before_failure"],
                      "median_lead": s["health"]["median_lead_cycles"]}
