@@ -1,0 +1,83 @@
+{
+  "protocol": "fit on cycles 11-50 of training engines, per-cycle threshold = 99.5% quantile of healthy cycles on held-out engines, alarm after 3 cycles in a row; 5 engine folds, judged out of fold",
+  "FD001": {
+    "Hotelling T² (ours)": {
+      "engines": 100,
+      "detected_pct": 100.0,
+      "median_lead": 115.0,
+      "p10_lead": 81.0,
+      "late_le_30": 0,
+      "false_early_pct": 4.0,
+      "seconds": 0.0
+    },
+    "Isolation Forest": {
+      "engines": 100,
+      "detected_pct": 100.0,
+      "median_lead": 116.5,
+      "p10_lead": 81.9,
+      "late_le_30": 0,
+      "false_early_pct": 7.0,
+      "seconds": 1.0
+    }
+  },
+  "FD002": {
+    "Hotelling T² (ours)": {
+      "engines": 260,
+      "detected_pct": 100.0,
+      "median_lead": 92.0,
+      "p10_lead": 58.9,
+      "late_le_30": 0,
+      "false_early_pct": 4.2,
+      "seconds": 0.0
+    },
+    "Isolation Forest": {
+      "engines": 260,
+      "detected_pct": 100.0,
+      "median_lead": 97.5,
+      "p10_lead": 64.0,
+      "late_le_30": 0,
+      "false_early_pct": 2.7,
+      "seconds": 1.4
+    }
+  },
+  "FD003": {
+    "Hotelling T² (ours)": {
+      "engines": 100,
+      "detected_pct": 100.0,
+      "median_lead": 119.0,
+      "p10_lead": 77.9,
+      "late_le_30": 0,
+      "false_early_pct": 6.0,
+      "seconds": 0.0
+    },
+    "Isolation Forest": {
+      "engines": 100,
+      "detected_pct": 100.0,
+      "median_lead": 119.5,
+      "p10_lead": 77.9,
+      "late_le_30": 0,
+      "false_early_pct": 6.0,
+      "seconds": 1.0
+    }
+  },
+  "FD004": {
+    "Hotelling T² (ours)": {
+      "engines": 249,
+      "detected_pct": 100.0,
+      "median_lead": 99.0,
+      "p10_lead": 53.6,
+      "late_le_30": 0,
+      "false_early_pct": 1.6,
+      "seconds": 0.0
+    },
+    "Isolation Forest": {
+      "engines": 249,
+      "detected_pct": 100.0,
+      "median_lead": 112.0,
+      "p10_lead": 69.0,
+      "late_le_30": 0,
+      "false_early_pct": 2.4,
+      "seconds": 1.4
+    }
+  }
+}

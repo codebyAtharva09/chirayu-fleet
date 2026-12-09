@@ -67,6 +67,9 @@ sets are used only for scoring.
   cross-sensor check names the faulty sensor 99% of the time it flags one and swaps in its estimate: with a biased
   sensor, near-failure engines called CRITICAL go from 104/123 to 123/123 (drift: 105 → 121, stuck: 116 → 123);
   3 of 707 clean engines are flagged and the clean RMSE does not move (`sensor_faults.py`, deck Annexure F).
+- **Warning detector compared:** an Isolation Forest on the same protocol warns about as early (earlier on FD002 /
+  FD004, more false early alarms on FD001); T² is kept because it names the sensors behind each alarm and fits the
+  NumPy-only edge pack (`anomaly_compare.py`, deck Annexure G).
 - **Independent check:** `verify_results.py` recomputes the accuracy numbers (RMSE, NASA score, band coverage) from NASA's own answer files,
   without the pipeline's code.
 
@@ -216,6 +219,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python served_retrain.py` | the retraining loop on the served `fleet-FD001` bundle through the API, with a label-free release check and a release drill |
 | `python retrain.py --data data/CMAPSSData --watch inbox` | retraining on arrival: a batch dropped in `inbox/` is contract-checked, then drift → retrain → gate → promote → rollback |
 | `python verify_results.py --data data/CMAPSSData` | recomputes RMSE, NASA score and band coverage from NASA's answer files and checks the recorded input-file hashes |
+| `python anomaly_compare.py` | our T² warning detector against an Isolation Forest on the same protocol: lead time and false early alarms, out of fold |
 | `python sensor_faults.py` | slow sensor faults (bias, drift, stuck) on one sensor per test engine: flagged, right sensor named, RMSE and CRITICAL calls with and without the check |
 | `python analysis.py --data data/CMAPSSData` | ablations, shuffled-target control, 5-seed spread, bootstrap intervals, error by remaining life, regime and history length |
 | `python onboard.py --mapping fleets/compressor.json ...` | onboards a new machine type from a JSON mapping of its columns |
@@ -299,6 +303,7 @@ fleet_sim.py        telematics simulator for the streaming API
 analysis.py         ablations, controls and bootstrap intervals
 verify_results.py   independent recomputation of the headline numbers
 sensor_faults.py    slow sensor faults (bias, drift, stuck) with and without the cross-sensor check
+anomaly_compare.py  the T² warning detector against an Isolation Forest, same protocol
 onboard.py          onboarding a new machine type from a mapping file
 tune.py             grouped-CV hyperparameter search
 model_card.py       generates MODEL_CARD.md from each run
