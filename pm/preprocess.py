@@ -76,7 +76,8 @@ class Cleaner:
     become gaps, gaps are filled forward, then spikes are replaced with a trailing median.
     Only past cycles are used, so batch and streaming behave alike."""
 
-    def __init__(self, window=7, n_sigmas=6.0, range_margin=0.5, max_bad_share=0.3, min_bad=3):
+    def __init__(self, window=7, n_sigmas=6.0, range_margin=0.5, max_bad_share=0.3, min_bad=3,
+                 hard_margin=10.0, max_stale=3):
         self.window = window
         self.n_sigmas = n_sigmas
         self.range_margin = range_margin
@@ -84,6 +85,28 @@ class Cleaner:
         # least min_bad of them (so a fleet with few sensors is not flagged for two coincidental gaps)
         self.max_bad_share = max_bad_share
         self.min_bad = min_bad
+        # ... or when a single sensor is impossible: more than hard_margin training ranges outside the training
+        # range. Real wear stays far inside it (a new fault mode, FD003 engines on the FD001 model, reaches 2.9
+        # ranges), so a reading that far out is a broken sensor or bus, not the engine, and is never guessed past.
+        self.hard_margin = hard_margin
+        # ... or when one sensor has been missing for max_stale cycles in a row: its filled value is then stale
+        self.max_stale = max_stale
+
+    def hard_bounds(self):
+        """The limits beyond which a reading is impossible for this fleet (see hard_margin)."""
+        margin, k = self.range_margin, getattr(self, "hard_margin", 10.0)  # models fitted before it: same default
+        span = (self.hi_ - self.lo_) / (1 + 2 * margin)  # the training range itself
+        return self.lo_ + (margin - k) * span, self.hi_ - (margin - k) * span
+
+    @staticmethod
+    def missing_run(missing, units):
+        """Per cycle and sensor, how many cycles in a row (this one included) the sensor has been missing."""
+        m = pd.DataFrame(missing.astype(np.int32))
+        blocks = (m == 0).groupby(units).cumsum()  # a new block starts at every reading that arrived
+        out = np.zeros(missing.shape, dtype=np.int32)
+        for c in m.columns:
+            out[:, c] = m[c].groupby([units, blocks[c].to_numpy()]).cumsum().to_numpy()
+        return out
 
     def _fill(self, Z, units):
         # a gap before an engine's first reading takes the regime mean (0 after scaling), never a future value
@@ -111,7 +134,12 @@ class Cleaner:
         implausible = flagged & ~np.isnan(Z)
         bad = flagged.sum(axis=1)
         ok = ~((bad > self.max_bad_share * Z.shape[1]) & (bad >= getattr(self, "min_bad", 1)))
-        report = {"missing_filled": int(np.isnan(Z).sum()), "out_of_range": int(implausible.sum())}
+        hard_lo, hard_hi = self.hard_bounds()
+        impossible = ~np.isnan(Z) & ((Z < hard_lo) | (Z > hard_hi))
+        stale = self.missing_run(np.isnan(Z), units) >= getattr(self, "max_stale", 3)
+        ok &= ~impossible.any(axis=1) & ~stale.any(axis=1)
+        report = {"missing_filled": int(np.isnan(Z).sum()), "out_of_range": int(implausible.sum()),
+                  "impossible": int(impossible.sum()), "stale_cycles": int(stale.any(axis=1).sum())}
         Z[implausible] = np.nan
         Z = self._fill(Z, units)
         med = self._rolling_median(Z, units)

@@ -69,6 +69,28 @@ def test_cleaning_never_uses_future_cycles_and_flags_untrusted_cycles():
     assert not row_ok[50] and row_ok[:40].all()
 
 
+def test_one_broken_sensor_or_a_stale_one_makes_the_cycle_untrusted():
+    """Wear moves readings a little past the training range and stays trusted; an impossible reading (a broken
+    sensor or bus) or a sensor missing three cycles in a row is not guessed past. One isolated gap still is."""
+    rng = np.random.default_rng(2)
+    Z = rng.normal(size=(80, 10))
+    units = np.ones(80, dtype=int)
+    cleaner = Cleaner().fit(Z, units)
+    span = Z.max(axis=0) - Z.min(axis=0)
+    W = Z.copy()
+    W[20, 3] = Z[:, 3].max() + 2.5 * span[3]   # new wear, 2.5 training ranges out (FD003 on FD001 reaches 2.9)
+    W[30, 3] = 1e6                              # one broken sensor
+    W[40, 5] = np.nan                           # one isolated gap
+    W[60:, 7] = np.nan                          # a dead sensor from cycle 60 on
+    _, ok, flagged, report = cleaner.clean(W, units)
+    assert ok[20] and flagged[20, 3]            # flagged and filled, but trusted: this is the engine, not the sensor
+    assert not ok[30] and flagged[30, 3]
+    assert ok[40] and ok[60] and ok[61]         # one or two missing cycles are filled
+    assert not ok[62:].any()                    # the third missing cycle in a row, and every one after
+    assert report["impossible"] == 1 and report["stale_cycles"] == 18
+    assert ok[[i for i in range(80) if i not in (30, *range(62, 80))]].all()
+
+
 def test_rul_labels_from_files(tmp_path):
     df = fleet(n_units=2, n_cycles=10)
     for name in ("train_FD000.txt", "test_FD000.txt"):

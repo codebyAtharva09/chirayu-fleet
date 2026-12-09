@@ -231,7 +231,9 @@ python demo.py --dashboard                                # the whole loop live,
    - operating regimes found by k-means with silhouette;
    - sensors selected by trendability, with per-regime scaling;
    - causal cleaning: range check → forward fill → trailing spike filter;
-   - a cycle with more than 30% of sensors missing or implausible is marked untrusted.
+   - a cycle is marked untrusted (held, and sent to a person as E0) when more than 30% of sensors are missing or
+     implausible, when **one** reading is impossible (more than 10 training ranges out: a broken sensor, not wear;
+     a new fault mode reaches 2.9), or when one sensor has been missing 3 cycles in a row. A single gap is filled.
 3. **Features:** 127–145 causal features per cycle. They are EWMA, 10/30-cycle mean, std and slope, deviation from
    the engine's own first 10 cycles, and age. The same code serves batch training and cycle-by-cycle streaming.
 4. **Models:**

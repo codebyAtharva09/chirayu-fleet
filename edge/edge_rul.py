@@ -52,6 +52,7 @@ class EdgeModel:
         self.ewma = None
         self.base_sum = None
         self.alarm_run = 0
+        self.missing_run = np.zeros(len(self.sensors), dtype=int)  # cycles in a row each sensor has been missing
         self.agent = TriageAgent(AgentConfig(fixed_interval=self.p["fixed_interval"]),
                                  model_version=f"{self.p['model_version']}-edge", fleet=self.p["fleet"])
 
@@ -69,6 +70,13 @@ class EdgeModel:
         bad = int((np.isnan(z) | implausible).sum())
         c = self.p["cleaner"]
         data_ok = not (bad > c["max_bad_share"] * len(z) and bad >= c["min_bad"])
+        # the same two extra rules as pm.preprocess.Cleaner: an impossible reading, or a sensor missing for
+        # max_stale cycles in a row, makes the cycle untrusted (packs exported before them: the same defaults)
+        margin, k = c.get("range_margin", 0.5), c.get("hard_margin", 10.0)
+        span = (self.hi - self.lo) / (1 + 2 * margin)
+        impossible = (z < self.lo + (margin - k) * span) | (z > self.hi - (margin - k) * span)
+        self.missing_run = np.where(np.isnan(z), self.missing_run + 1, 0)
+        data_ok = data_ok and not impossible.any() and not (self.missing_run >= c.get("max_stale", 3)).any()
         z[implausible] = math.nan
         filled = np.where(np.isnan(z), self.last if self.last is not None else 0.0, z)
         self.last = filled

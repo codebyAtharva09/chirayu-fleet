@@ -67,7 +67,8 @@ def export(fleet, out=None, data_dir=None):
                        for r, (m, s) in stats.items()},
         "cleaner": {"lo": cleaner.lo_.tolist(), "hi": cleaner.hi_.tolist(), "sigma": cleaner.sigma_.tolist(),
                     "window": cleaner.window, "n_sigmas": cleaner.n_sigmas, "max_bad_share": cleaner.max_bad_share,
-                    "min_bad": getattr(cleaner, "min_bad", 1)},
+                    "min_bad": getattr(cleaner, "min_bad", 1), "range_margin": cleaner.range_margin,
+                    "hard_margin": getattr(cleaner, "hard_margin", 10.0), "max_stale": getattr(cleaner, "max_stale", 3)},
         "models": [trees_of(m) for m in fm.lgb_models],
         "band": {"edges": EDGES.tolist(), "lo": fm.conformal.lo_.tolist(), "hi": fm.conformal.hi_.tolist()},
         "health": {"folds": [{"mu": h.mu_.tolist(), "precision": h.precision_.tolist(), "threshold": h.threshold_}

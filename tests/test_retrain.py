@@ -11,6 +11,7 @@ from pm.data import default_data_dir
 DATA = default_data_dir()
 
 
+@pytest.mark.skipif(not (DATA / "train_FD003.txt").exists(), reason="NASA C-MAPSS data not found (see README)")
 def test_watch_folder(tmp_path, monkeypatch):
     from pm import registry
     import retrain

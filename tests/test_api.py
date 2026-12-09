@@ -287,6 +287,35 @@ def test_untrusted_data_goes_to_a_human(client):
     assert not out["data_ok"] and any(r.startswith("E0") for r in out["reviews"])
 
 
+def test_one_impossible_reading_goes_to_a_human(client):
+    """One broken sensor is enough: s11 (FD001's strongest RUL driver) reading 1,000,000 is never guessed past.
+    The cycle is untrusted, the agent holds the engine and an E0 review names s11 for the technician."""
+    _, test = load_subset(DATA, "FD001")
+    engine = test[test["unit"] == 81].copy()
+    history = rows(engine)
+    for r in history[:-1]:
+        client.post("/fleets/FD001/engines/81/readings", json=r)
+    before = client.get("/fleets/FD001/live").json()
+    state = client.post("/fleets/FD001/engines/81/readings", json={**history[-1], "s11": 1e6}).json()
+    assert not state["data_ok"] and state["suspect_sensors"] == ["s11"]
+    assert state["level"] == next(e["level"] for e in before if e["unit"] == 81)  # held, not re-estimated
+    review = next(r for r in client.get("/live/reviews").json() if r["unit"] == 81)
+    assert review["code"] == "E0" and review["suspect_sensors"] == ["s11"]
+
+
+def test_a_single_gap_is_filled_but_a_stale_sensor_is_not(client):
+    """A sensor missing for one cycle is filled from its last reading and the cycle stays trusted; missing three
+    cycles in a row, its filled value is stale, so the cycle goes to a human."""
+    _, test = load_subset(DATA, "FD001")
+    history = rows(test[test["unit"] == 1])[:20]
+    states = []
+    for i, r in enumerate(history):
+        gap = i == 10 or i >= 15  # one isolated gap, then s11 dead from cycle 16 on
+        states.append(client.post("/fleets/FD001/engines/1/readings", json={**r, "s11": None} if gap else r).json())
+    assert all(s["data_ok"] for s in states[:17]) and states[10]["suspect_sensors"] == ["s11"]
+    assert not any(s["data_ok"] for s in states[17:])  # the third missing cycle in a row and after
+
+
 def test_snapshot_work_order_lifecycle(client):
     critical = client.get("/fleets/FD001/work-orders", params={"severity": "critical"}).json()
     assert critical and all(wo["severity"] == "CRITICAL" and wo["status"] == "open" for wo in critical)
