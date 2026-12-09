@@ -47,14 +47,24 @@ class FleetModel:
     def load(path):
         return pickle.loads(path.read_bytes())
 
-    def predict(self, readings, last_only=False, suspects=False):
+    def predict(self, readings, last_only=False, suspects=False, check_sensors=True):
         """RUL, 90% band, health ratio and features for one engine's readings, oldest first: for every cycle,
         or for the newest one only (features still use the whole history; every step is causal, so the
         newest cycle's answer is the same either way). With suspects=True, also the sensors flagged missing
-        or implausible on each returned cycle."""
+        or implausible on each returned cycle. check_sensors=False skips the cross-sensor check (the edge pack, which
+        has none, is verified against that path)."""
         df = readings.sort_values("cycle").reset_index(drop=True)
         units, cycles = np.ones(len(df), dtype=int), df["cycle"].to_numpy()
-        Z, _, ok, flagged = self.prep.transform_with_quality(df.assign(unit=1))
+        Z, regimes, ok, flagged = self.prep.transform_with_quality(df.assign(unit=1))
+        check = getattr(self, "sensor_check", None) if check_sensors else None  # older bundles have none
+        if check is not None:
+            # a sensor failing the cross-sensor check (bias, drift, stuck) is named and replaced by its estimate
+            # from the other sensors, so the models never read it, and it no longer makes the cycle untrusted
+            suspect, Z = check.check(Z, units, df[self.prep.sensors].to_numpy(dtype=float))
+            if (suspect >= 0).any():
+                ok = check.retrust(self.prep, df.assign(unit=1), regimes, units, suspect)
+                flagged = flagged.copy()
+                flagged[suspect >= 0, suspect[suspect >= 0]] = True
         F = build_features(units, cycles, Z, self.prep.sensors)
         W = make_windows(units, sequence_input(Z, cycles), WINDOW)
         rows = slice(-1, None) if last_only else slice(None)

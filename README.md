@@ -63,6 +63,10 @@ sets are used only for scoring.
 - **Engine age:** cycles run is an input, since any fleet knows it. Without it the RMSE is 14.0 / 12.7 / 12.3 /
   13.6, and both numbers are reported.
 - **No test-set leakage:** scalers, regimes, blend weight and band are fit on training engines only.
+- **Slow sensor faults:** one sensor per test engine biased, drifting or stuck, in the direction that hides wear. The
+  cross-sensor check names the faulty sensor 99% of the time it flags one and swaps in its estimate: with a biased
+  sensor, near-failure engines called CRITICAL go from 104/123 to 123/123 (drift: 105 → 121, stuck: 116 → 123);
+  3 of 707 clean engines are flagged and the clean RMSE does not move (`sensor_faults.py`, deck Annexure F).
 - **Independent check:** `verify_results.py` recomputes the accuracy numbers (RMSE, NASA score, band coverage) from NASA's own answer files,
   without the pipeline's code.
 
@@ -147,8 +151,8 @@ Other release safeguards:
 - **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine takes NASA's
-  data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 31 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
-  LightGBM test RMSE 11.04. The other 62 tests need the trained models and run locally after `run_all.py` (all 93
+  data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 35 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
+  LightGBM test RMSE 11.04. The other 63 tests need the trained models and run locally after `run_all.py` (all 98
   pass; the 3 compressor-fleet tests need `--fleet-demo`). Dependabot reports new package versions weekly.
 - **Label delay** (measured on the lighter stand-in loop, `results.json` drift_demo): before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
@@ -212,12 +216,13 @@ python demo.py --dashboard                                # the whole loop live,
 | `python served_retrain.py` | the retraining loop on the served `fleet-FD001` bundle through the API, with a label-free release check and a release drill |
 | `python retrain.py --data data/CMAPSSData --watch inbox` | retraining on arrival: a batch dropped in `inbox/` is contract-checked, then drift → retrain → gate → promote → rollback |
 | `python verify_results.py --data data/CMAPSSData` | recomputes RMSE, NASA score and band coverage from NASA's answer files and checks the recorded input-file hashes |
+| `python sensor_faults.py` | slow sensor faults (bias, drift, stuck) on one sensor per test engine: flagged, right sensor named, RMSE and CRITICAL calls with and without the check |
 | `python analysis.py --data data/CMAPSSData` | ablations, shuffled-target control, 5-seed spread, bootstrap intervals, error by remaining life, regime and history length |
 | `python onboard.py --mapping fleets/compressor.json ...` | onboards a new machine type from a JSON mapping of its columns |
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data data/CMAPSSData` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 93 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 98 tests: agent rules, sensor-fault check, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; pipeline then API in one container (the image carries the NASA zip): `docker run -p 8000:8000 chirayu-fleet sh -c "python run_all.py --data data/CMAPSSData.zip --skip-tests && uvicorn api:app --host 0.0.0.0 --port 8000"` |
 
 ## What runs
@@ -233,7 +238,10 @@ python demo.py --dashboard                                # the whole loop live,
    - causal cleaning: range check → forward fill → trailing spike filter;
    - a cycle is marked untrusted (held, and sent to a person as E0) when more than 30% of sensors are missing or
      implausible, when **one** reading is impossible (more than 10 training ranges out: a broken sensor, not wear;
-     a new fault mode reaches 2.9), or when one sensor has been missing 3 cycles in a row. A single gap is filled.
+     a new fault mode reaches 2.9), or when one sensor has been missing 3 cycles in a row. A single gap is filled;
+   - a cross-sensor check (built into each serving bundle by `run_experiments.py`) catches slow faults the cleaner
+     cannot see: each sensor is predicted from the others, a bias, drift or frozen reading is named, and the models
+     read its estimate instead.
 3. **Features:** 127–145 causal features per cycle. They are EWMA, 10/30-cycle mean, std and slope, deviation from
    the engine's own first 10 cycles, and age. The same code serves batch training and cycle-by-cycle streaming.
 4. **Models:**
@@ -290,11 +298,12 @@ served_retrain.py   the retraining loop on the served fleet model, through the A
 fleet_sim.py        telematics simulator for the streaming API
 analysis.py         ablations, controls and bootstrap intervals
 verify_results.py   independent recomputation of the headline numbers
+sensor_faults.py    slow sensor faults (bias, drift, stuck) with and without the cross-sensor check
 onboard.py          onboarding a new machine type from a mapping file
 tune.py             grouped-CV hyperparameter search
 model_card.py       generates MODEL_CARD.md from each run
 pm/                 data, preprocess, features, health, conformal, fault_modes, sequence_model, agent,
-                    registry, serving, schema
+                    registry, serving, schema, sensor_check
 edge/               edge pack builder and NumPy-only on-device runtime
 fleets/             simulated compressor fleet: mapping file, simulator, fault-mode check
 tests/              pytest suite

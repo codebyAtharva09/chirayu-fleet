@@ -1,0 +1,431 @@
+{
+  "protocol": {
+    "fault_per_engine": "one sensor, drawn at random from the model's sensors (seed 42)",
+    "onset": "15-60 cycles before the last reading",
+    "direction": "towards a healthy-looking value (hides wear)",
+    "bias_sigma": 2.5,
+    "drift_sigma_per_cycle": 0.1,
+    "stuck": "reading frozen at its value at onset",
+    "models": "deployed serving/FDxxx.pkl, fitted on training engines only"
+  },
+  "FD001": {
+    "sensors": [
+      "s2",
+      "s3",
+      "s4",
+      "s7",
+      "s8",
+      "s9",
+      "s11",
+      "s12",
+      "s13",
+      "s14",
+      "s15",
+      "s17",
+      "s20",
+      "s21"
+    ],
+    "threshold": 9.33,
+    "stuck_runs": {
+      "s2": 8,
+      "s3": 8,
+      "s4": 8,
+      "s7": 8,
+      "s8": 8,
+      "s9": 8,
+      "s11": 8,
+      "s12": 8,
+      "s13": 8,
+      "s14": 8,
+      "s15": 8,
+      "s17": 12,
+      "s20": 8,
+      "s21": 8
+    },
+    "clean": {
+      "rmse": 10.99,
+      "critical_within_20": "16/16",
+      "high_or_critical_within_30": "25/25",
+      "engines": 100,
+      "engines_falsely_flagged": 0,
+      "cycles_falsely_flagged_pct": 0.0,
+      "with_check": {
+        "rmse": 10.99,
+        "critical_within_20": "16/16",
+        "high_or_critical_within_30": "25/25"
+      }
+    },
+    "bias": {
+      "engines": 100,
+      "flagged": 99,
+      "right_sensor": 99,
+      "flagged_pct": 99.0,
+      "right_sensor_pct_of_flagged": 100.0,
+      "median_cycles_to_flag": 9.0,
+      "unprotected": {
+        "rmse": 13.24,
+        "critical_within_20": "9/16",
+        "high_or_critical_within_30": "25/25"
+      },
+      "protected": {
+        "rmse": 11.23,
+        "critical_within_20": "16/16",
+        "high_or_critical_within_30": "25/25"
+      }
+    },
+    "drift": {
+      "engines": 100,
+      "flagged": 77,
+      "right_sensor": 77,
+      "flagged_pct": 77.0,
+      "right_sensor_pct_of_flagged": 100.0,
+      "median_cycles_to_flag": 23.0,
+      "unprotected": {
+        "rmse": 12.88,
+        "critical_within_20": "10/16",
+        "high_or_critical_within_30": "25/25"
+      },
+      "protected": {
+        "rmse": 11.81,
+        "critical_within_20": "16/16",
+        "high_or_critical_within_30": "25/25"
+      }
+    },
+    "stuck": {
+      "engines": 100,
+      "flagged": 100,
+      "right_sensor": 100,
+      "flagged_pct": 100.0,
+      "right_sensor_pct_of_flagged": 100.0,
+      "median_cycles_to_flag": 7.0,
+      "unprotected": {
+        "rmse": 11.76,
+        "critical_within_20": "15/16",
+        "high_or_critical_within_30": "25/25"
+      },
+      "protected": {
+        "rmse": 11.21,
+        "critical_within_20": "16/16",
+        "high_or_critical_within_30": "25/25"
+      }
+    },
+    "seconds": 55.2
+  },
+  "FD002": {
+    "sensors": [
+      "s2",
+      "s3",
+      "s4",
+      "s6",
+      "s7",
+      "s8",
+      "s9",
+      "s11",
+      "s12",
+      "s13",
+      "s14",
+      "s15",
+      "s16",
+      "s17",
+      "s20",
+      "s21"
+    ],
+    "threshold": 10.68,
+    "stuck_runs": {
+      "s2": 8,
+      "s3": 8,
+      "s4": 8,
+      "s6": 8,
+      "s7": 8,
+      "s8": 8,
+      "s9": 8,
+      "s11": 8,
+      "s12": 8,
+      "s13": 8,
+      "s14": 8,
+      "s15": 8,
+      "s16": 32,
+      "s17": 8,
+      "s20": 8,
+      "s21": 8
+    },
+    "clean": {
+      "rmse": 10.7,
+      "critical_within_20": "53/53",
+      "high_or_critical_within_30": "61/61",
+      "engines": 259,
+      "engines_falsely_flagged": 0,
+      "cycles_falsely_flagged_pct": 0.0,
+      "with_check": {
+        "rmse": 10.7,
+        "critical_within_20": "53/53",
+        "high_or_critical_within_30": "61/61"
+      }
+    },
+    "bias": {
+      "engines": 259,
+      "flagged": 150,
+      "right_sensor": 150,
+      "flagged_pct": 57.9,
+      "right_sensor_pct_of_flagged": 100.0,
+      "median_cycles_to_flag": 9.5,
+      "unprotected": {
+        "rmse": 14.53,
+        "critical_within_20": "43/53",
+        "high_or_critical_within_30": "60/61"
+      },
+      "protected": {
+        "rmse": 11.36,
+        "critical_within_20": "53/53",
+        "high_or_critical_within_30": "61/61"
+      }
+    },
+    "drift": {
+      "engines": 259,
+      "flagged": 168,
+      "right_sensor": 168,
+      "flagged_pct": 64.9,
+      "right_sensor_pct_of_flagged": 100.0,
+      "median_cycles_to_flag": 25.0,
+      "unprotected": {
+        "rmse": 14.29,
+        "critical_within_20": "43/53",
+        "high_or_critical_within_30": "60/61"
+      },
+      "protected": {
+        "rmse": 11.78,
+        "critical_within_20": "51/53",
+        "high_or_critical_within_30": "61/61"
+      }
+    },
+    "stuck": {
+      "engines": 259,
+      "flagged": 251,
+      "right_sensor": 251,
+      "flagged_pct": 96.9,
+      "right_sensor_pct_of_flagged": 100.0,
+      "median_cycles_to_flag": 7.0,
+      "unprotected": {
+        "rmse": 13.49,
+        "critical_within_20": "47/53",
+        "high_or_critical_within_30": "61/61"
+      },
+      "protected": {
+        "rmse": 10.74,
+        "critical_within_20": "53/53",
+        "high_or_critical_within_30": "61/61"
+      }
+    },
+    "seconds": 156.3
+  },
+  "FD003": {
+    "sensors": [
+      "s2",
+      "s3",
+      "s4",
+      "s7",
+      "s8",
+      "s9",
+      "s11",
+      "s12",
+      "s13",
+      "s14",
+      "s15",
+      "s17",
+      "s20",
+      "s21"
+    ],
+    "threshold": 9.4,
+    "stuck_runs": {
+      "s2": 8,
+      "s3": 8,
+      "s4": 8,
+      "s7": 8,
+      "s8": 8,
+      "s9": 8,
+      "s11": 8,
+      "s12": 8,
+      "s13": 8,
+      "s14": 8,
+      "s15": 8,
+      "s17": 12,
+      "s20": 8,
+      "s21": 8
+    },
+    "clean": {
+      "rmse": 10.04,
+      "critical_within_20": "14/14",
+      "high_or_critical_within_30": "20/20",
+      "engines": 100,
+      "engines_falsely_flagged": 1,
+      "cycles_falsely_flagged_pct": 0.42,
+      "with_check": {
+        "rmse": 10.05,
+        "critical_within_20": "14/14",
+        "high_or_critical_within_30": "20/20"
+      }
+    },
+    "bias": {
+      "engines": 100,
+      "flagged": 99,
+      "right_sensor": 98,
+      "flagged_pct": 99.0,
+      "right_sensor_pct_of_flagged": 99.0,
+      "median_cycles_to_flag": 9.0,
+      "unprotected": {
+        "rmse": 12.47,
+        "critical_within_20": "14/14",
+        "high_or_critical_within_30": "20/20"
+      },
+      "protected": {
+        "rmse": 10.52,
+        "critical_within_20": "14/14",
+        "high_or_critical_within_30": "20/20"
+      }
+    },
+    "drift": {
+      "engines": 100,
+      "flagged": 86,
+      "right_sensor": 82,
+      "flagged_pct": 86.0,
+      "right_sensor_pct_of_flagged": 95.3,
+      "median_cycles_to_flag": 20.0,
+      "unprotected": {
+        "rmse": 12.45,
+        "critical_within_20": "14/14",
+        "high_or_critical_within_30": "19/20"
+      },
+      "protected": {
+        "rmse": 10.93,
+        "critical_within_20": "14/14",
+        "high_or_critical_within_30": "20/20"
+      }
+    },
+    "stuck": {
+      "engines": 100,
+      "flagged": 100,
+      "right_sensor": 99,
+      "flagged_pct": 100.0,
+      "right_sensor_pct_of_flagged": 99.0,
+      "median_cycles_to_flag": 7.0,
+      "unprotected": {
+        "rmse": 10.97,
+        "critical_within_20": "14/14",
+        "high_or_critical_within_30": "20/20"
+      },
+      "protected": {
+        "rmse": 10.15,
+        "critical_within_20": "14/14",
+        "high_or_critical_within_30": "20/20"
+      }
+    },
+    "seconds": 69.1
+  },
+  "FD004": {
+    "sensors": [
+      "s2",
+      "s3",
+      "s4",
+      "s6",
+      "s7",
+      "s8",
+      "s9",
+      "s10",
+      "s11",
+      "s12",
+      "s13",
+      "s14",
+      "s15",
+      "s17",
+      "s20",
+      "s21"
+    ],
+    "threshold": 11.71,
+    "stuck_runs": {
+      "s2": 8,
+      "s3": 8,
+      "s4": 8,
+      "s6": 8,
+      "s7": 8,
+      "s8": 8,
+      "s9": 8,
+      "s10": 12,
+      "s11": 8,
+      "s12": 8,
+      "s13": 8,
+      "s14": 8,
+      "s15": 8,
+      "s17": 8,
+      "s20": 8,
+      "s21": 8
+    },
+    "clean": {
+      "rmse": 11.18,
+      "critical_within_20": "40/40",
+      "high_or_critical_within_30": "53/53",
+      "engines": 248,
+      "engines_falsely_flagged": 2,
+      "cycles_falsely_flagged_pct": 1.09,
+      "with_check": {
+        "rmse": 11.17,
+        "critical_within_20": "40/40",
+        "high_or_critical_within_30": "53/53"
+      }
+    },
+    "bias": {
+      "engines": 248,
+      "flagged": 187,
+      "right_sensor": 184,
+      "flagged_pct": 75.4,
+      "right_sensor_pct_of_flagged": 98.4,
+      "median_cycles_to_flag": 10.0,
+      "unprotected": {
+        "rmse": 13.79,
+        "critical_within_20": "38/40",
+        "high_or_critical_within_30": "51/53"
+      },
+      "protected": {
+        "rmse": 11.71,
+        "critical_within_20": "40/40",
+        "high_or_critical_within_30": "53/53"
+      }
+    },
+    "drift": {
+      "engines": 248,
+      "flagged": 174,
+      "right_sensor": 171,
+      "flagged_pct": 70.2,
+      "right_sensor_pct_of_flagged": 98.3,
+      "median_cycles_to_flag": 20.0,
+      "unprotected": {
+        "rmse": 14.34,
+        "critical_within_20": "38/40",
+        "high_or_critical_within_30": "51/53"
+      },
+      "protected": {
+        "rmse": 11.76,
+        "critical_within_20": "40/40",
+        "high_or_critical_within_30": "53/53"
+      }
+    },
+    "stuck": {
+      "engines": 248,
+      "flagged": 248,
+      "right_sensor": 246,
+      "flagged_pct": 100.0,
+      "right_sensor_pct_of_flagged": 99.2,
+      "median_cycles_to_flag": 7.0,
+      "unprotected": {
+        "rmse": 13.16,
+        "critical_within_20": "40/40",
+        "high_or_critical_within_30": "52/53"
+      },
+      "protected": {
+        "rmse": 11.27,
+        "critical_within_20": "40/40",
+        "high_or_critical_within_30": "53/53"
+      }
+    },
+    "seconds": 163.7
+  }
+}

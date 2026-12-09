@@ -126,18 +126,32 @@ class Cleaner:
         self.sigma_ = np.nanstd(resid, axis=0) + 1e-9
         return self
 
+    def trust(self, Z, units, replaced=None):
+        """Per-cycle trust flag, plus the per-sensor flags behind it (missing or implausible, impossible, stale).
+        replaced: per cycle, the index of a sensor the cross-sensor check has already named and replaced by its
+        estimate (-1 for none); that sensor no longer counts against the cycle, any other bad sensor still does."""
+        flagged = np.isnan(Z) | (Z < self.lo_) | (Z > self.hi_)
+        hard_lo, hard_hi = self.hard_bounds()
+        impossible = ~np.isnan(Z) & ((Z < hard_lo) | (Z > hard_hi))
+        stale = self.missing_run(np.isnan(Z), units) >= getattr(self, "max_stale", 3)
+        if replaced is not None and (replaced >= 0).any():
+            rows = np.flatnonzero(replaced >= 0)
+            counted = np.ones(Z.shape, dtype=bool)
+            counted[rows, replaced[rows]] = False
+            flagged_, impossible, stale = flagged & counted, impossible & counted, stale & counted
+        else:
+            flagged_ = flagged
+        bad = flagged_.sum(axis=1)
+        ok = ~((bad > self.max_bad_share * Z.shape[1]) & (bad >= getattr(self, "min_bad", 1)))
+        ok &= ~impossible.any(axis=1) & ~stale.any(axis=1)
+        return ok, flagged, impossible, stale
+
     def clean(self, Z, units):
         """Cleaned values, the per-cycle trust flag and the per-sensor flags (missing or implausible), all
         returned rather than stored, so concurrent requests on one model never see each other's data."""
         Z = Z.copy()
-        flagged = np.isnan(Z) | (Z < self.lo_) | (Z > self.hi_)
+        ok, flagged, impossible, stale = self.trust(Z, units)
         implausible = flagged & ~np.isnan(Z)
-        bad = flagged.sum(axis=1)
-        ok = ~((bad > self.max_bad_share * Z.shape[1]) & (bad >= getattr(self, "min_bad", 1)))
-        hard_lo, hard_hi = self.hard_bounds()
-        impossible = ~np.isnan(Z) & ((Z < hard_lo) | (Z > hard_hi))
-        stale = self.missing_run(np.isnan(Z), units) >= getattr(self, "max_stale", 3)
-        ok &= ~impossible.any(axis=1) & ~stale.any(axis=1)
         report = {"missing_filled": int(np.isnan(Z).sum()), "out_of_range": int(implausible.sum()),
                   "impossible": int(impossible.sum()), "stale_cycles": int(stale.any(axis=1).sum())}
         Z[implausible] = np.nan

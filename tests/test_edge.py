@@ -23,7 +23,7 @@ def test_edge_pack_matches_the_deployed_model(fleet, tmp_path):
     edge = edge_rul.EdgeModel(out / "fleet.json")
     for unit in test["unit"].unique()[:4]:
         df = test[test["unit"] == unit].drop(columns=["unit", "rul"])
-        _, F, _, _, _, _, ratio, _ = fm.predict(df)
+        _, F, _, _, _, _, ratio, _ = fm.predict(df, check_sensors=False)
         expected = np.mean([np.clip(m.predict(F), 0, 125) for m in fm.lgb_models], axis=0)
         edge.reset()
         states = [edge.step(row) for row in df.to_dict("records")]

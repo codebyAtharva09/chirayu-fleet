@@ -35,6 +35,7 @@ from pm.conformal import MondrianConformal
 from pm.data import load_subset
 from pm.fault_modes import FaultModeFingerprint, reference_direction
 from pm.features import build_features, make_windows, sequence_input, unit_bounds
+from pm.sensor_check import SensorCheck
 from pm.serving import FleetModel
 from pm.health import HealthMonitor
 from pm.metrics import nasa_score, psi, rmse
@@ -475,8 +476,11 @@ def run_subset(data_dir, subset, device, reference, quick):
     # The deployable bundle a service loads to triage engines of this fleet from raw readings, registered in
     # MLflow so the API always serves the fleet's champion version (and a rollback changes what it serves).
     bundle = SERVING / f"{subset}.pkl"
-    FleetModel(subset, prep, [m for m, _ in models], [n for _, n in models], w, cp, final_hm, monitors, fp_all,
-               float(lives.min()), f"{subset}-ensemble-{registry.code_version()}").save(bundle)
+    fleet_model = FleetModel(subset, prep, [m for m, _ in models], [n for _, n in models], w, cp, final_hm, monitors,
+                             fp_all, float(lives.min()), f"{subset}-ensemble-{registry.code_version()}")
+    # cross-sensor check for slow sensor faults (bias, drift, stuck), fitted on training engines only
+    fleet_model.sensor_check = SensorCheck().fit(Ztr, utr, train[prep.sensors].to_numpy(dtype=float))
+    fleet_model.save(bundle)
     if not quick:  # a smoke test never replaces the fleet's served model
         with mlflow.start_run(run_name=f"deploy {subset}", nested=True):
             mlflow.log_metrics({"test_rmse": out["test"]["ens"]["rmse"],

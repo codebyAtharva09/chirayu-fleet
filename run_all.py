@@ -94,6 +94,7 @@ def main():
         run("analysis", [sys.executable, "analysis.py", "--data", str(data)])
         run("validation checks", [sys.executable, "fold_check.py", "--data", str(data)])
         run("nested threshold check", [sys.executable, "fold_check.py", "--data", str(data), "--nested-only"])
+        run("slow sensor faults", [sys.executable, "sensor_faults.py", "--data", str(data)])
     # the retraining loop on the served fleet-FD001 bundle, through the API, in a scratch registry
     run("served-model retraining", [sys.executable, "served_retrain.py", "--data", str(data)])
     for fleet in ("FD001", "FD002", "FD003", "FD004"):  # each pack is checked against the deployed model

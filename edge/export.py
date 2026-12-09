@@ -100,7 +100,7 @@ def verify(fm, test, out):
     worst, blend_gap, same_level, cycles, critical_differs = 0.0, [], 0, 0, 0
     for unit, engine in test.groupby("unit"):
         df = engine.drop(columns=["unit", "rul"])
-        dfp, F, D, pred, lo, hi, ratio, ok = fm.predict(df)
+        dfp, F, D, pred, lo, hi, ratio, ok = fm.predict(df, check_sensors=False)
         # the server's level on every cycle (the full blend and its band), to compare with the edge's decisions
         alarm = fm.health.alarms(ratio, np.ones(len(dfp), dtype=int))
         names = np.array(fm.prep.sensors)
