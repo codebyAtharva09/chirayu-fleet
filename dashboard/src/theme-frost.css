@@ -23,7 +23,8 @@
 body { font-family: var(--sans); }
 .page-heading h1 { font-family: var(--sans); font-weight: 600; letter-spacing: -.025em; }
 .hero h1 { font-family: var(--sans); font-weight: 600; letter-spacing: -.045em;
-  background: linear-gradient(100deg, #101820 10%, #354B60 55%, #7394AC 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  background: linear-gradient(100deg, #101820 10%, #354B60 55%, #7394AC 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  padding-bottom: .14em; margin-bottom: 4px; /* room for the "y" descender: background-clip:text only paints inside the box */ }
 
 /* header: the dark blue glow from the palette card */
 .topbar { background: radial-gradient(120% 220% at 8% 50%, #2b4157 0%, #172331 45%, #101820 75%); color: #F0F5F7; border-bottom-color: #101820; }
