@@ -1,0 +1,72 @@
+/* Frost theme (trial): palette #101820 #354B60 #7394AC #B8D0DE #F0F5F7, Helvetica Neue, glass pills.
+   Loaded after index.css; remove its import in main.tsx to go back to the lavender theme. */
+:root {
+  --paper: #F0F5F7;
+  --panel: #FFFFFF;
+  --raised: #F5F9FA;
+  --line: #B8D0DE;
+  --line-soft: #DDE8EE;
+  --ink: #101820;
+  --muted: #4E6275;
+  --primary: #354B60;
+  --accent: #7394AC;
+  --inactive: #8AA4B8;
+  --header: #101820;
+  --header-line: rgba(184,208,222,.22);
+  --header-soft: #B8D0DE;
+  --sans: "Helvetica Neue", Inter, Helvetica, Arial, sans-serif;
+  /* engine drawing */
+  --bp-bg: #FFFFFF; --bp-panel: #FFFFFF; --bp-grid: #DDE8EE; --bp-line: #354B60; --bp-dim: #7394AC; --bp-flow: #7394AC;
+}
+
+/* typography: Helvetica Neue for words, the mono face stays for numbers and IDs */
+body { font-family: var(--sans); }
+.page-heading h1 { font-family: var(--sans); font-weight: 600; letter-spacing: -.025em; }
+.hero h1 { font-family: var(--sans); font-weight: 600; letter-spacing: -.045em;
+  background: linear-gradient(100deg, #101820 10%, #354B60 55%, #7394AC 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* header: the dark blue glow from the palette card */
+.topbar { background: radial-gradient(120% 220% at 8% 50%, #2b4157 0%, #172331 45%, #101820 75%); color: #F0F5F7; border-bottom-color: #101820; }
+.brand-logo { filter: brightness(0) invert(.96); }
+.brand-meta { border-left-color: var(--header-line); }
+.brand-title { color: #F0F5F7; }
+.stream-controls, .cycle-chip { background: rgba(240,245,247,.07); border-color: var(--header-line); backdrop-filter: blur(6px); }
+.stream-controls { border-radius: 999px; padding: 0 4px; }
+.cycle-chip { border-radius: 999px; padding: 7px 14px; }
+.cycle-chip b, .fleet-name, .fleet-select select { color: #F0F5F7; }
+.fleet-select select option { color: #101820; }
+.fleet-select, .icon-button, .step-button { color: #B8D0DE; }
+.icon-button.active, .speed-toggle button.selected { background: #F0F5F7; color: #101820; }
+.speed-toggle button.selected { border-radius: 999px; }
+footer { background: #101820; border-top-color: #101820; color: #B8D0DE; }
+
+/* tabs */
+.tabbar { background: rgba(255,255,255,.86); backdrop-filter: blur(10px); }
+.tabbar button.active { background: var(--raised); }
+
+/* softer cards and glass pills, as on the card */
+.panel, .data-trust, .xray-summary, .model-status, .queue-summary span { border-radius: 14px; }
+.panel { box-shadow: 0 1px 2px rgba(16,24,32,.04), 0 8px 24px rgba(16,24,32,.04); }
+.primary-button, .ghost-button, .secondary-button, .popover-action, .filter-row button, .seg, .row-action, .mini,
+.data-trust, .model-status, .note, .status-line { border-radius: 999px; }
+.seg button.active { border-radius: 999px; }
+.primary-button { background: linear-gradient(135deg, #354B60, #101820); box-shadow: 0 6px 18px rgba(16,24,32,.18); }
+.ghost-button { background: rgba(255,255,255,.6); backdrop-filter: blur(6px); border-color: var(--line); color: var(--primary); }
+.engine-tile { background: var(--raised); border-radius: 8px; }
+.live-engine { border-radius: 10px; }
+.engine-popover { border-radius: 16px; box-shadow: 0 18px 40px rgba(16,24,32,.16); }
+
+/* charts */
+.k-band, .trend-chart .band { background: rgba(115,148,172,.28); fill: rgba(115,148,172,.28); }
+
+/* engine drawing and magnifier */
+.blueprint { background: var(--bp-bg); border-color: var(--line); border-radius: 14px; }
+.blueprint .airflow { stroke: var(--bp-flow); }
+.bp-note, .bp-zone { fill: var(--muted); } .bp-id { fill: var(--ink); }
+.lens { background: var(--bp-bg); }
+
+/* Welcome: a soft blue glow behind the engine, and the clip in neutral steel tones */
+.hero-bg { background: radial-gradient(60% 90% at 72% 45%, rgba(115,148,172,.30), rgba(184,208,222,.18) 45%, rgba(240,245,247,0) 75%), var(--paper); }
+.hero-video { background: transparent; filter: grayscale(1) contrast(1.05); mix-blend-mode: multiply; opacity: .42; }
+@media (max-width: 1180px) { .hero-video { opacity: .4; } }
+.big b, .kpi-value.primary { color: var(--primary); }

@@ -6,11 +6,11 @@ import { drawnSensors } from "./sensors";
 import type { ZoneId } from "./sensors";
 
 /* Colours from DESIGN.md */
-const BG = "#FFFFFF"; // dashboard theme: light lavender blueprint
-const PANEL = "#FFFFFF";
-const GRID_LINE = "#DCE2F0";
-const LINE = "#3D52A0"; // engine parts (theme primary)
-const DIM = "#8697C4"; // casing, leader lines when not lit
+const BG = "var(--bp-bg, #FFFFFF)"; // dashboard theme: light lavender blueprint
+const PANEL = "var(--bp-panel, #FFFFFF)";
+const GRID_LINE = "var(--bp-grid, #DCE2F0)";
+const LINE = "var(--bp-line, #3D52A0)"; // engine parts (theme primary)
+const DIM = "var(--bp-dim, #8697C4)"; // casing, leader lines when not lit
 
 const NS = "non-scaling-stroke";
 const RAIL_Y = 62;
@@ -161,7 +161,7 @@ const AIRFLOW = mirrored(
   <g>
     <path className="airflow" vectorEffect={NS}
       d="M418,200C480,204 545,220 600,234C650,246 680,256 720,256C780,256 840,240 900,236C980,232 1080,234 1140,229C1180,225 1200,221 1220,221C1260,222 1300,236 1330,248C1345,254 1355,260 1372,266" />
-    <path d="M1368.7,258.3L1378,268L1364.7,269.7" fill="none" stroke="#7091E6" strokeWidth={1.4} opacity={0.8} vectorEffect={NS} strokeLinejoin="round" />
+    <path d="M1368.7,258.3L1378,268L1364.7,269.7" fill="none" stroke="var(--bp-flow, #7091E6)" strokeWidth={1.4} opacity={0.8} vectorEffect={NS} strokeLinejoin="round" />
   </g>,
 );
 
