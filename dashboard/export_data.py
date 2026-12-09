@@ -6,7 +6,12 @@ console shows is the number in the deck, the README and the model card.
 Fleet replay, orders and accuracy: artifacts/results.json, stream_FD001.csv, work_orders_FD001.json.
 Self-healing MLOps tab: the loop on the served fleet-FD001 bundle (artifacts/served_retrain.json), the same run the deck
 reports; the most drifted features come from the pipeline's drift check (results.json drift_demo).
+Fleet drop-down: public/fleets/FD00x.json, every test engine of each fleet cycle by cycle with its orders
+(stream_FD00x.csv, work_orders_FD00x.json); loaded by the browser when that fleet is chosen.
+
+    python dashboard/export_data.py --fleets-only   # only public/fleets (e.g. after a partial run)
 """
+import sys
 import json
 from pathlib import Path
 
@@ -14,7 +19,29 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 ART, OUT = ROOT / "artifacts", Path(__file__).resolve().parent / "src" / "data"
+FLEETS_OUT = Path(__file__).resolve().parent / "public" / "fleets"
 LEVELS = ["NORMAL", "WATCH", "HIGH", "CRITICAL"]
+
+
+def stream_units(fleet):
+    stream = pd.read_csv(ART / f"stream_{fleet}.csv")
+    units = {}
+    for unit, g in stream.groupby("unit"):
+        g = g.sort_values("cycle")
+        units[str(int(unit))] = {"pred": g["pred"].round(1).tolist(), "lo": g["lo90"].round(1).tolist(),
+                                 "hi": g["hi90"].round(1).tolist(), "lvl": [LEVELS.index(x) for x in g["level"]],
+                                 "true": g["true_rul"].astype(int).tolist(), "h": g["health"].round(2).tolist()}
+    return units
+
+
+def export_fleets():
+    """One file per fleet for the console's fleet drop-down."""
+    FLEETS_OUT.mkdir(parents=True, exist_ok=True)
+    for fleet in ("FD001", "FD002", "FD003", "FD004"):
+        orders = json.loads((ART / f"work_orders_{fleet}.json").read_text())
+        (FLEETS_OUT / f"{fleet}.json").write_text(json.dumps({"fleet": fleet, "units": stream_units(fleet), "orders": orders},
+                                                              separators=(",", ":")))
+    print("wrote", ", ".join(sorted(p.name for p in FLEETS_OUT.glob("*.json"))))
 
 
 def main():
@@ -23,13 +50,7 @@ def main():
     FC = json.loads((ART / "fold_check.json").read_text())
     S = R["subsets"]
 
-    stream = pd.read_csv(ART / "stream_FD001.csv")
-    units = {}
-    for unit, g in stream.groupby("unit"):
-        g = g.sort_values("cycle")
-        units[str(int(unit))] = {"pred": g["pred"].round(1).tolist(), "lo": g["lo90"].round(1).tolist(),
-                                 "hi": g["hi90"].round(1).tolist(), "lvl": [LEVELS.index(x) for x in g["level"]],
-                                 "true": g["true_rul"].astype(int).tolist(), "h": g["health"].round(2).tolist()}
+    units = stream_units("FD001")
     (OUT / "fleet.json").write_text(json.dumps({"units": units}, separators=(",", ":")))
     (OUT / "orders.json").write_text((ART / "work_orders_FD001.json").read_text())
 
@@ -70,7 +91,8 @@ def main():
                                         sum(FC[x]["test_trajectories"]["engines_ending_within_20_cycles"] for x in S)]}
     (OUT / "results.json").write_text(json.dumps(results))
     print("wrote", ", ".join(p.name for p in OUT.glob("*.json")))
+    export_fleets()
 
 
 if __name__ == "__main__":
-    main()
+    export_fleets() if "--fleets-only" in sys.argv else main()

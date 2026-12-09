@@ -241,8 +241,8 @@ function OfflineHelp() {
     <section className="panel offline">
       <div className="panel-heading"><div><h2>The API is not running</h2><p>The other tabs replay the pipeline's exported results and work without it.</p></div></div>
       <ol>
-        <li>Start the service: in PowerShell, run <code>E:\TATA\chirayu-dashboard\start-backend.ps1</code>. It serves on port 8000.</li>
-        <li>Serve this dashboard with <code>npm run dev</code> or <code>npx vite preview</code> in <code>E:\TATA\chirayu-dashboard</code>. Both pass /api to the service.</li>
+        <li>Start the service: in PowerShell, run <code>.\dashboard\start-backend.ps1</code> from the repository folder. It serves on port 8000.</li>
+        <li>Serve this dashboard with <code>npm run dev</code> or <code>npx vite preview</code> in the <code>dashboard</code> folder. Both pass /api to the service.</li>
         <li>This page connects by itself within a few seconds.</li>
       </ol>
     </section>

@@ -9,7 +9,7 @@
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-93%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-92%20passing-brightgreen)
 ![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
 ![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
@@ -147,8 +147,8 @@ Other release safeguards:
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine takes NASA's
   data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 31 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
-  LightGBM test RMSE 11.04. The other 62 tests need the trained models and run locally after `run_all.py` (all 93
-  pass). Dependabot reports new package versions weekly.
+  LightGBM test RMSE 11.04. The other 61 tests need the trained models and run locally after `run_all.py` (all 92
+  pass; the 2 compressor-fleet tests need `--fleet-demo`). Dependabot reports new package versions weekly.
 - **Label delay:** before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
@@ -214,7 +214,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data ../data/CMAPSS` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 93 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 92 tests: agent rules, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; pipeline then API in one container (the image carries the NASA zip): `docker run -p 8000:8000 chirayu-fleet sh -c "python run_all.py --data data/CMAPSSData.zip --skip-tests && uvicorn api:app --host 0.0.0.0 --port 8000"` |
 
 ## What runs

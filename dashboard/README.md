@@ -29,5 +29,7 @@ Delete that folder, with the API stopped, to start the live demo afresh.
 ## Data
 
 `src/data` is written by `python dashboard/export_data.py` from the reference artifacts (the numbers in the deck):
-FD001 per-cycle replay, its work orders, the headline results and the served-model MLOps loop. `public/live_readings.json` holds 12 FD001 test engines from NASA's
+FD001 per-cycle replay, its work orders, the headline results and the served-model MLOps loop. The same command writes
+`public/fleets/FD00x.json` (every test engine of each fleet, cycle by cycle, with its orders) for the fleet drop-down;
+`--fleets-only` writes just those. `public/live_readings.json` holds 12 FD001 test engines from NASA's
 `test_FD001.txt`, which the Live service tab streams to the API.

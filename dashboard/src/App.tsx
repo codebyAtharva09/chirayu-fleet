@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import { api } from "./api";
 import type { Health } from "./api";
 import { Live, useHealth } from "./Live";
 import type { CSSProperties, ReactNode } from "react";
 import { fleet, LEVELS, orders, results } from "./data";
-import type { Level, WorkOrder } from "./data";
+import type { FleetResult, FleetUnit, Level, WorkOrder } from "./data";
 import { glow } from "./xray/attribution";
 import { EngineBlueprint } from "./xray/EngineBlueprint";
 import { sensorById } from "./xray/sensors";
@@ -15,20 +16,36 @@ type Tab = "home" | "overview" | "xray" | "console" | "mlops" | "live";
 type Filter = "all" | "critical" | "high" | "watch";
 type OrderState = "Open" | "Acknowledged" | "Closed: repaired" | "Closed: no fault found";
 
-const IDS = Object.keys(fleet).map(Number).sort((a, b) => a - b);
-const MAX_LEN = Math.max(...IDS.map((id) => fleet[String(id)].pred.length));
-const ORDER_BY_UNIT = new Map<number, WorkOrder>(orders.map((o) => [o.unit, o]));
-const KEPT = results.sensors.FD001.kept;
-const FD001 = results.fleets.FD001;
+export type FleetName = "FD001" | "FD002" | "FD003" | "FD004";
+const FLEETS: { name: FleetName; label: string }[] = [
+  { name: "FD001", label: "1 condition, 1 fault" }, { name: "FD002", label: "6 conditions, 1 fault" },
+  { name: "FD003", label: "1 condition, 2 faults" }, { name: "FD004", label: "6 conditions, 2 faults" },
+];
+
+/** One NASA test fleet as the pipeline left it: every engine cycle by cycle, and the agent's orders. */
+interface FleetData {
+  name: FleetName; units: Record<string, FleetUnit>; orders: WorkOrder[]; ids: number[]; maxLen: number;
+  orderByUnit: Map<number, WorkOrder>; kept: string[]; result: FleetResult; worst: number;
+}
+function makeFleet(name: FleetName, units: Record<string, FleetUnit>, list: WorkOrder[]): FleetData {
+  const ids = Object.keys(units).map(Number).sort((a, b) => a - b);
+  const lastLo = (id: number) => { const u = units[String(id)]; return u.lo[u.lo.length - 1]; };
+  return {
+    name, units, orders: list, ids, maxLen: Math.max(...ids.map((id) => units[String(id)].pred.length)),
+    orderByUnit: new Map(list.map((o) => [o.unit, o])), kept: results.sensors[name].kept, result: results.fleets[name],
+    worst: ids.reduce((a, b) => (lastLo(b) < lastLo(a) ? b : a)),  // the engine closest to failure at the end
+  };
+}
+const FD001_DATA = makeFleet("FD001", fleet, orders);  // built in; the other fleets load on demand from public/fleets
 const lvlName = (i: number): Level => LEVELS[i];
 const cls = (l: Level) => l.toLowerCase();
 const pad = (n: number) => String(n).padStart(3, "0");
 
 /** One engine at fleet age t (every engine's record starts at cycle 1; a record ends where NASA's test file ends). */
-function engineAt(id: number, t: number) {
-  const u = fleet[String(id)];
+function engineAt(fd: FleetData, id: number, t: number) {
+  const u = fd.units[String(id)];
   const k = Math.min(t, u.pred.length - 1);
-  const order = ORDER_BY_UNIT.get(id);
+  const order = fd.orderByUnit.get(id);
   const cycle = k + 1;
   return {
     id, k, cycle, ended: t >= u.pred.length - 1,
@@ -54,6 +71,7 @@ const Icon = ({ name, size = 18 }: { name: string; size?: number }) => {
     check: <path d="m5 12 4 4L19 6" />,
     info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7h.01" /></>,
     spark: <path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z" />,
+    chevron: <path d="m6 9 6 6 6-6" />,
     live: <><circle cx="12" cy="12" r="2" /><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" /></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{p[name]}</svg>;
@@ -64,10 +82,70 @@ const Heading = ({ title, sub, right }: { title: string; sub?: string; right?: R
   <div className="panel-heading"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div>{right}</div>
 );
 
+/* ---------- magnifier ---------- */
+
+/** The lens's refraction map: red follows x and green follows y (a uniform pull outwards), faded to neutral in the
+ *  middle, so only the rim bends the picture, as a curved glass drop does. */
+const LIQUID_MAP = "data:image/svg+xml," + encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><defs>" +
+  "<linearGradient id='x'><stop offset='0' stop-color='#000'/><stop offset='1' stop-color='#f00'/></linearGradient>" +
+  "<linearGradient id='y' x2='0' y2='1'><stop offset='0' stop-color='#000'/><stop offset='1' stop-color='#0f0'/></linearGradient>" +
+  "<radialGradient id='c'><stop offset='0.58' stop-color='#808000'/><stop offset='1' stop-color='#808000' stop-opacity='0'/></radialGradient>" +
+  "</defs><rect width='200' height='200' fill='url(#x)'/><rect width='200' height='200' fill='url(#y)' style='mix-blend-mode:screen'/>" +
+  "<rect width='200' height='200' fill='url(#c)'/></svg>");
+
+/** A liquid-glass lens that follows the mouse and shows the drawing under it enlarged. The drawing is vector art, so
+ *  the lens renders a second copy at the larger scale and stays sharp. The rim refracts, and the lens stretches along
+ *  its motion and springs back when it stops. Mouse and pen only: touch has no hover. */
+function Magnifier({ children, zoom = 2.2, size = 150 }: { children: ReactNode; zoom?: number; size?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const last = useRef<{ x: number; y: number; t: number } | null>(null);
+  const settle = useRef<number | undefined>(undefined);
+  const filterId = "liquid-" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [at, setAt] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [stretch, setStretch] = useState({ s: 0, a: 0 });
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch" || !box.current) return;
+    const r = box.current.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top, t = performance.now();
+    if (last.current) {
+      const dx = x - last.current.x, dy = y - last.current.y, dt = Math.max(8, t - last.current.t);
+      const speed = Math.hypot(dx, dy) / dt;  // pixels per millisecond
+      if (speed > 0.05) setStretch({ s: Math.min(0.2, speed * 0.07), a: (Math.atan2(dy, dx) * 180) / Math.PI });
+    }
+    last.current = { x, y, t };
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => setStretch((v) => ({ ...v, s: 0 })), 70);  // springs back when it stops
+    setAt({ x, y, w: r.width, h: r.height });
+  };
+  const leave = () => { setAt(null); last.current = null; setStretch({ s: 0, a: 0 }); };
+  const { s, a } = stretch;
+  return (
+    <div className="magnifier" ref={box} onPointerMove={move} onPointerLeave={leave}>
+      {children}
+      <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
+        <filter id={filterId} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          <feImage href={LIQUID_MAP} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
+          <feDisplacementMap in="SourceGraphic" in2="map" scale="-34" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </svg>
+      {at && (
+        <div className="lens" aria-hidden style={{ width: size, height: size, left: at.x - size / 2, top: at.y - size / 2,
+          transform: `rotate(${a}deg) scale(${1 + s}, ${1 - s * 0.6}) rotate(${-a}deg)` }}>
+          <div className="lens-glass" style={{ filter: `url(#${filterId})` }}>
+            <div className="lens-copy" style={{ width: at.w, height: at.h, transform: `translate(${size / 2 - at.x * zoom}px, ${size / 2 - at.y * zoom}px) scale(${zoom})` }}>
+              {children}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------- charts ---------- */
 
-function RulChart({ id, upto }: { id: number; upto: number }) {
-  const u = fleet[String(id)];
+function RulChart({ id, u, upto }: { id: number; u: FleetUnit; upto: number }) {
   const n = u.pred.length;
   const W = 700, H = 250, L = 44, R = 690, T = 16, B = 222, MAXY = 140;
   const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (R - L));
@@ -90,8 +168,7 @@ function RulChart({ id, upto }: { id: number; upto: number }) {
   );
 }
 
-function HealthChart({ id, upto }: { id: number; upto: number }) {
-  const h = fleet[String(id)].h;
+function HealthChart({ h, upto }: { h: number[]; upto: number }) {
   const n = h.length, W = 560, H = 110, L = 10, R = 550, T = 10, B = 96;
   const max = Math.max(5, ...h);
   const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (R - L));
@@ -108,10 +185,12 @@ function HealthChart({ id, upto }: { id: number; upto: number }) {
 
 /* ---------- header and tabs ---------- */
 
-function Header({ t, playing, setPlaying, step, speed, setSpeed, online, health }: {
+function Header({ fd, choose, loading, t, playing, setPlaying, step, speed, setSpeed, online, health }: {
+  fd: FleetData; choose: (n: FleetName) => void; loading: FleetName | null;
   t: number; playing: boolean; setPlaying: (v: boolean) => void; step: () => void; speed: number; setSpeed: (v: number) => void;
   online: boolean | null; health: Health | null;
 }) {
+  const MAX_LEN = fd.maxLen;
   return (
     <header className="topbar">
       <div className="brand">
@@ -122,7 +201,13 @@ function Header({ t, playing, setPlaying, step, speed, setSpeed, online, health 
         </div>
       </div>
       <div className="stream-controls" role="group" aria-label="Fleet replay controls">
-        <div className="fleet-name">FD001 · 100 test engines</div>
+        <label className="fleet-select" title="Which NASA test fleet to replay">
+          <span className="sr-only">Fleet</span>
+          <select value={loading ?? fd.name} onChange={(ev) => choose(ev.target.value as FleetName)} disabled={!!loading}>
+            {FLEETS.map((f) => <option key={f.name} value={f.name} title={f.label}>{f.name} · {results.fleets[f.name].engines} engines</option>)}
+          </select>
+          <Icon name="chevron" size={14} />
+        </label>
         <div className="control-divider" />
         <button className={`icon-button ${playing ? "active" : ""}`} onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause replay" : "Play replay"}>
           <Icon name={playing ? "pause" : t >= MAX_LEN - 1 ? "replay" : "play"} size={16} />
@@ -155,7 +240,7 @@ const HOW = [
 ];
 
 function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (id: number) => void }) {
-  const o81 = ORDER_BY_UNIT.get(81);
+  const o81 = FD001_DATA.orderByUnit.get(81);
   return <>
     <section className="hero">
       <div className="hero-copy">
@@ -169,13 +254,13 @@ function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (i
         </div>
       </div>
       <div className="hero-engine">
-        <EngineBlueprint severity="CRITICAL" glow={o81 ? glow(o81.rul_drivers) : {}} fault={o81?.suspected_fault ?? null} kept={KEPT} />
+        <Magnifier><EngineBlueprint severity="CRITICAL" glow={o81 ? glow(o81.rul_drivers) : {}} fault={o81?.suspected_fault ?? null} kept={FD001_DATA.kept} /></Magnifier>
         <p>Engine 81 at its last cycle: CRITICAL, compressor (HPC) suspected, the three sensors behind the estimate lit.</p>
       </div>
     </section>
 
     <div className="big-numbers">
-      <Panel className="big"><b>{orders.length}</b><h3>work orders, no person assigning them</h3><p>Opened and escalated by the agent across the 100 FD001 test engines.</p></Panel>
+      <Panel className="big"><b>{FD001_DATA.orders.length}</b><h3>work orders, no person assigning them</h3><p>Opened and escalated by the agent across the 100 FD001 test engines.</p></Panel>
       <Panel className="big"><b>{results.near_failure_in_time[0]}/{results.near_failure_in_time[1]}</b><h3>engines near failure called CRITICAL in time</h3><p>Every test engine whose record ends within 20 cycles of failure, across all four NASA fleets.</p></Panel>
       <Panel className="big"><b>24–36%</b><h3>lower modelled maintenance cost</h3><p>Than the best fixed-interval schedule (chosen with hindsight), threshold not tuned on the engines scored. A scenario, not a measured saving.</p></Panel>
     </div>
@@ -189,24 +274,43 @@ function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (i
 
 /* ---------- 1. fleet overview ---------- */
 
-function Overview({ t, openEngine }: { t: number; openEngine: (id: number) => void }) {
+function Overview({ fd, t, openEngine }: { fd: FleetData; t: number; openEngine: (id: number) => void }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [previewId, setPreviewId] = useState<number | null>(null);
-  const now = useMemo(() => IDS.map((id) => engineAt(id, t)), [t]);
+  // where the summary opens: just below the clicked tile, or just above it near the bottom of the grid
+  const [anchor, setAnchor] = useState<{ top: number; above: boolean }>({ top: 0, above: false });
+  const panel = useRef<HTMLElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const openPreview = (id: number, tile: HTMLElement) => {
+    const box = panel.current?.getBoundingClientRect(), r = tile.getBoundingClientRect();
+    if (box) {
+      const below = r.bottom - box.top + 8, above = box.bottom - r.bottom < 240;
+      setAnchor(above ? { top: r.top - box.top - 8, above: true } : { top: below, above: false });
+    }
+    setPreviewId(id);
+  };
+  useEffect(() => {
+    if (previewId === null) return;
+    pop.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });  // never off screen
+    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") setPreviewId(null); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [previewId, anchor]);
+  const now = useMemo(() => fd.ids.map((id) => engineAt(fd, id, t)), [fd, t]);
   const counts = { CRITICAL: 0, HIGH: 0, WATCH: 0, NORMAL: 0 } as Record<Level, number>;
   now.forEach((e) => counts[e.level]++);
   const open = now.filter((e) => e.order);
   const visible = now.filter((e) => filter === "all" || cls(e.level) === filter);
   const preview = previewId ? now.find((e) => e.id === previewId) : undefined;
-  const feed = orders
+  const feed = fd.orders
     .flatMap((o) => o.history.map(([c, ev, sev]) => ({ c, ev, sev: sev as Level, o })))
-    .filter((f) => engineAt(f.o.unit, t).cycle >= f.c)
+    .filter((f) => engineAt(fd, f.o.unit, t).cycle >= f.c)
     .sort((a, b) => b.c - a.c)
     .slice(0, 7);
 
   return <>
     <div className="page-heading">
-      <div><div className="eyebrow">FD001 · fleet replay</div><h1>Fleet overview</h1><p>100 turbofan engines from NASA's test set, replayed cycle by cycle from the pipeline's exported results.</p></div>
+      <div><div className="eyebrow">{fd.name} · fleet replay</div><h1>Fleet overview</h1><p>{fd.ids.length} turbofan engines from NASA's {fd.name} test set ({FLEETS.find((f) => f.name === fd.name)?.label}), replayed cycle by cycle from the pipeline's exported results.</p></div>
       <div className="data-trust"><span><Icon name="check" size={14} /></span><div><b>Every number from the pipeline run</b><small>Severity, estimates and orders as the agent produced them</small></div></div>
     </div>
 
@@ -218,14 +322,14 @@ function Overview({ t, openEngine }: { t: number; openEngine: (id: number) => vo
       </Panel>
       <Panel className="kpi-card"><div className="kpi-label">Work orders opened by the agent</div><div className="kpi-value">{open.length}</div>
         <div className="kpi-detail">P1 critical {open.filter((e) => e.level === "CRITICAL").length} · P2 high {open.filter((e) => e.level === "HIGH").length} · no person assigned them</div></Panel>
-      <Panel className="kpi-card"><div className="kpi-label">Error on the official test set</div><div className="kpi-value primary">{FD001.rmse.toFixed(2)} <small>cycles</small></div>
-        <div className="kpi-detail">RMSE, truth capped at 125 · Ridge baseline {FD001.ridge.toFixed(1)}</div></Panel>
+      <Panel className="kpi-card"><div className="kpi-label">Error on the official test set</div><div className="kpi-value primary">{fd.result.rmse.toFixed(2)} <small>cycles</small></div>
+        <div className="kpi-detail">{fd.name} RMSE, truth capped at 125 · Ridge baseline {fd.result.ridge.toFixed(1)}</div></Panel>
       <Panel className="kpi-card"><div className="kpi-label">Modelled maintenance cost <span title="A scenario under an assumed failure cost, not a measured saving"><Icon name="info" size={14} /></span></div>
         <div className="kpi-value primary">24–36% <small>lower</small></div><div className="kpi-detail">than the best fixed schedule · out-of-fold protocols</div></Panel>
     </div>
 
     <div className="overview-grid">
-      <Panel className="fleet-panel">
+      <section className="panel fleet-panel" ref={panel}>
         <Heading title="Engine condition matrix" sub="Severity from the lower edge of the 90% range. Click an engine for its summary."
           right={<div className="legend">{LEVELS.slice().reverse().map((l) => <span key={l}><i className={`bg-${cls(l)}`} />{l}</span>)}</div>} />
         <div className="filter-row">
@@ -234,7 +338,7 @@ function Overview({ t, openEngine }: { t: number; openEngine: (id: number) => vo
         </div>
         <div className="engine-grid">
           {visible.map((e) => (
-            <button key={e.id} className={`engine-tile ${cls(e.level)} ${previewId === e.id ? "selected" : ""}`} onClick={() => setPreviewId(e.id)}
+            <button key={e.id} className={`engine-tile ${cls(e.level)} ${previewId === e.id ? "selected" : ""}`} onClick={(ev) => openPreview(e.id, ev.currentTarget)}
               title={`Engine ${e.id}: ${e.level}, ${Math.round(e.pred)} cycles left (90% range ${Math.round(e.lo)} to ${Math.round(e.hi)})`}>
               <span>E-{pad(e.id)}</span>{e.order && <i className="order-dot" title={e.order.wo_id} />}
               <b>{Math.round(e.pred)}</b><small>RUL</small><em>{e.level}</em>
@@ -243,7 +347,7 @@ function Overview({ t, openEngine }: { t: number; openEngine: (id: number) => vo
           {visible.length === 0 && <p className="empty">No engine is at this level at cycle {t + 1}.</p>}
         </div>
         {preview && (
-          <div className="engine-popover" role="dialog" aria-label={`Engine ${preview.id} summary`}>
+          <div className={`engine-popover ${anchor.above ? "above" : ""}`} ref={pop} style={{ top: anchor.top }} role="dialog" aria-label={`Engine ${preview.id} summary`}>
             <button className="popover-close" onClick={() => setPreviewId(null)} aria-label="Close summary"><Icon name="close" size={16} /></button>
             <div className={`condition-ring ${cls(preview.level)}`}><span><b>{Math.round(preview.pred)}</b><small>cycles left</small></span></div>
             <div className="popover-copy">
@@ -255,8 +359,8 @@ function Overview({ t, openEngine }: { t: number; openEngine: (id: number) => vo
             <button className="popover-action" onClick={() => openEngine(preview.id)}>Inspect engine <Icon name="arrow" size={15} /></button>
           </div>
         )}
-        <div className="matrix-footer"><span><Icon name="info" size={14} /> A dot marks an engine with a work order. At the last cycle each engine's record ends where NASA's test file ends.</span><span>Showing {visible.length} of 100</span></div>
-      </Panel>
+        <div className="matrix-footer"><span><Icon name="info" size={14} /> A dot marks an engine with a work order. At the last cycle each engine's record ends where NASA's test file ends.</span><span>Showing {visible.length} of {now.length}</span></div>
+      </section>
 
       <Panel className="feed-panel">
         <Heading title="Agent decisions" sub="Rule-based triage, no LLM. Newest first." right={<span className="live-pill"><i /> Cycle {t + 1}</span>} />
@@ -276,13 +380,13 @@ function Overview({ t, openEngine }: { t: number; openEngine: (id: number) => vo
 
 /* ---------- 2. engine x-ray ---------- */
 
-function XRay({ id, setId, t, orderState }: { id: number; setId: (n: number) => void; t: number; orderState: Record<string, OrderState> }) {
-  const u = fleet[String(id)];
+function XRay({ fd, id, setId, t, orderState }: { fd: FleetData; id: number; setId: (n: number) => void; t: number; orderState: Record<string, OrderState> }) {
+  const u = fd.units[String(id)];
   const last = u.pred.length - 1;
   const [k, setK] = useState(Math.min(t, last));
   useEffect(() => setK(Math.min(t, last)), [id, t, last]);
-  const e = engineAt(id, k);
-  const order = ORDER_BY_UNIT.get(id);
+  const e = engineAt(fd, id, k);
+  const order = fd.orderByUnit.get(id);
   const open = !!e.order;
   const g = open && order ? glow(order.rul_drivers) : {};
   const drivers = open && order?.rul_drivers ? [...order.rul_drivers].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3) : [];
@@ -291,10 +395,10 @@ function XRay({ id, setId, t, orderState }: { id: number; setId: (n: number) => 
 
   return <>
     <div className="page-heading">
-      <div><div className="eyebrow">Diagnostic workspace · FD001</div><h1>Engine E-{pad(id)} X-ray</h1><p>What the system sees at each cycle, and when it acts.</p></div>
+      <div><div className="eyebrow">Diagnostic workspace · {fd.name}</div><h1>Engine E-{pad(id)} X-ray</h1><p>What the system sees at each cycle, and when it acts.</p></div>
       <label className="engine-pick">Engine
         <select value={id} onChange={(ev) => setId(Number(ev.target.value))}>
-          {IDS.map((n) => { const x = engineAt(n, t); return <option key={n} value={n}>E-{pad(n)} · {x.level}</option>; })}
+          {fd.ids.map((n) => { const x = engineAt(fd, n, t); return <option key={n} value={n}>E-{pad(n)} · {x.level}</option>; })}
         </select>
       </label>
     </div>
@@ -312,7 +416,7 @@ function XRay({ id, setId, t, orderState }: { id: number; setId: (n: number) => 
         <Heading title="Sensors driving the estimate" sub="Highlighted only when an order is open. Not a measure of part health."
           right={open && order ? <Badge tone={cls(e.level)}>{order.suspected_fault} suspected</Badge> : <Badge>No order</Badge>} />
         <div className="blueprint-wrap">
-          <EngineBlueprint severity={e.level} glow={g} fault={open && order ? order.suspected_fault : null} kept={KEPT} />
+          <Magnifier><EngineBlueprint severity={e.level} glow={g} fault={open && order ? order.suspected_fault : null} kept={fd.kept} /></Magnifier>
         </div>
         <div className="drivers">
           {drivers.length === 0 && <p className="empty">The drivers appear when the agent opens an order.</p>}
@@ -327,7 +431,7 @@ function XRay({ id, setId, t, orderState }: { id: number; setId: (n: number) => 
       <Panel className="trend-panel">
         <Heading title="Remaining useful life" sub="Prediction with its 90% range. Grey dashed: the true remaining life."
           right={<div className="chart-key"><span><i className="k-pred" />Prediction</span><span><i className="k-band" />90% range</span><span><i className="k-true" />True</span></div>} />
-        <RulChart id={id} upto={k} />
+        <RulChart id={id} u={u} upto={k} />
         <div className="replay-control">
           <div><span>Cycle replay</span><b>{k + 1} / {last + 1}</b></div>
           <input type="range" min={0} max={last} value={k} onChange={(ev) => setK(Number(ev.target.value))} aria-label="Cycle" />
@@ -336,7 +440,7 @@ function XRay({ id, setId, t, orderState }: { id: number; setId: (n: number) => 
 
       <Panel className="health-panel">
         <Heading title="Health monitor" sub="Hotelling T² against the engine's own healthy early life. A persistent alarm gives WATCH." />
-        <HealthChart id={id} upto={k} />
+        <HealthChart h={u.h} upto={k} />
       </Panel>
 
       <Panel className="order-card">
@@ -364,22 +468,22 @@ const EXCEPTIONS = [
   { code: "E3", name: "Model unavailable", does: "Holds levels and falls back to a service-age rule until the model returns." },
 ];
 
-function Console({ t, orderState, setOrderState, sims, addSim, openEngine, online, apiError }: {
-  t: number; orderState: Record<string, OrderState>; setOrderState: (id: string, s: OrderState) => void; online: boolean; apiError: string;
+function Console({ fd, t, orderState, setOrderState, sims, addSim, openEngine, online, apiError }: {
+  fd: FleetData; t: number; orderState: Record<string, OrderState>; setOrderState: (id: string, s: OrderState) => void; online: boolean; apiError: string;
   sims: { id: number; engine: number; cycle: number }[]; addSim: () => void; openEngine: (id: number) => void;
 }) {
   const [prio, setPrio] = useState<"all" | "P1" | "P2">("all");
-  const opened = orders.filter((o) => engineAt(o.unit, t).cycle >= o.opened_cycle);
+  const opened = fd.orders.filter((o) => engineAt(fd, o.unit, t).cycle >= o.opened_cycle);
   const rows = opened.filter((o) => {
-    const p = engineAt(o.unit, t).level === "CRITICAL" ? "P1" : "P2";
+    const p = engineAt(fd, o.unit, t).level === "CRITICAL" ? "P1" : "P2";
     return prio === "all" || p === prio;
-  }).sort((a, b) => engineAt(a.unit, t).lo - engineAt(b.unit, t).lo);
+  }).sort((a, b) => engineAt(fd, a.unit, t).lo - engineAt(fd, b.unit, t).lo);
   const d = results.drills;
 
   return <>
     <div className="page-heading">
-      <div><div className="eyebrow">Human in the loop</div><h1>Technician console</h1><p>People act only where judgement or physical work is needed.</p></div>
-      <div className="queue-summary"><span><b>{opened.length}</b>orders opened</span><span><b className="text-critical">{opened.filter((o) => engineAt(o.unit, t).level === "CRITICAL").length}</b>P1 critical</span><span><b>{sims.length}</b>exceptions</span></div>
+      <div><div className="eyebrow">Human in the loop · {fd.name}</div><h1>Technician console</h1><p>People act only where judgement or physical work is needed.</p></div>
+      <div className="queue-summary"><span><b>{opened.length}</b>orders opened</span><span><b className="text-critical">{opened.filter((o) => engineAt(fd, o.unit, t).level === "CRITICAL").length}</b>P1 critical</span><span><b>{sims.length}</b>exceptions</span></div>
     </div>
     <div className={`note ${online ? "on" : ""}`}><Icon name="info" size={15} /> {online ? "Connected: these buttons write to the running API, which keeps the pipeline's orders under the SNAP- prefix and enforces its own rules." : "API offline: these buttons change this page only. Start the API to act on the real service."}</div>
     {apiError && <div className="note bad">{apiError}</div>}
@@ -394,7 +498,7 @@ function Console({ t, orderState, setOrderState, sims, addSim, openEngine, onlin
           <div className="table-head"><span>Priority</span><span>Order</span><span>Range now</span><span>Due by</span><span>Status</span><span>Action</span></div>
           {rows.length === 0 && <p className="empty">No orders yet at cycle {t + 1}.</p>}
           {rows.map((o) => {
-            const e = engineAt(o.unit, t);
+            const e = engineAt(fd, o.unit, t);
             const p = e.level === "CRITICAL" ? "P1" : "P2";
             const st = orderState[o.wo_id] ?? "Open";
             const closed = st.startsWith("Closed");
@@ -479,7 +583,12 @@ function MLOps() {
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
-  const [t, setT] = useState(MAX_LEN - 1);
+  const [fd, setFd] = useState<FleetData>(FD001_DATA);
+  const [loading, setLoading] = useState<FleetName | null>(null);
+  const [fleetError, setFleetError] = useState("");
+  const cache = useRef<Partial<Record<FleetName, FleetData>>>({ FD001: FD001_DATA });
+  const MAX_LEN = fd.maxLen;
+  const [t, setT] = useState(FD001_DATA.maxLen - 1);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(5);
   const [engineId, setEngineId] = useState(81);
@@ -492,14 +601,33 @@ export default function App() {
   const loadSnapshot = useCallback(async () => {
     try {
       const m: Record<string, OrderState> = {};
-      for (const o of await api.snapshotOrders("FD001")) {
+      for (const o of await api.snapshotOrders(fd.name)) {
         const id = o.wo_id.replace(/^SNAP-/, "");
         m[id] = o.status === "closed" ? (o.closure?.outcome === "no_fault_found" ? "Closed: no fault found" : "Closed: repaired") : o.status === "acknowledged" ? "Acknowledged" : "Open";
       }
       setApiStates(m);
     } catch (e) { setApiError((e as Error).message); }
-  }, []);
+  }, [fd.name]);
   useEffect(() => { if (online) loadSnapshot(); }, [online, tab, loadSnapshot]);
+
+  /** Switch the replayed fleet: FD001 is built in, the others load once from public/fleets. */
+  const chooseFleet = async (name: FleetName) => {
+    if (name === fd.name) return;
+    setPlaying(false); setFleetError("");
+    let next = cache.current[name];
+    if (!next) {
+      setLoading(name);
+      try {
+        const raw = await (await fetch(`./fleets/${name}.json`)).json() as { units: Record<string, FleetUnit>; orders: WorkOrder[] };
+        next = cache.current[name] = makeFleet(name, raw.units, raw.orders);
+      } catch { setFleetError(`${name} could not be loaded`); }
+      setLoading(null);
+      if (!next) return;
+    }
+    setFd(next); setT(next.maxLen - 1);
+    setEngineId(name === "FD001" ? 81 : next.worst);
+    setOrderStateMap({}); setSims([]);
+  };
 
   const setOrder = async (id: string, s: OrderState) => {
     if (!online) { setOrderStateMap((m) => ({ ...m, [id]: s })); return; }
@@ -527,7 +655,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Header t={t} playing={playing} setPlaying={play} step={() => setT((v) => Math.min(MAX_LEN - 1, v + 1))} speed={speed} setSpeed={setSpeed} online={online} health={health} />
+      <Header fd={fd} choose={chooseFleet} loading={loading} t={t} playing={playing} setPlaying={play} step={() => setT((v) => Math.min(MAX_LEN - 1, v + 1))} speed={speed} setSpeed={setSpeed} online={online} health={health} />
       <nav className="tabbar" aria-label="Views">
         <div className="tabbar-inner">
           {TABS.map((x, i) => (
@@ -538,15 +666,17 @@ export default function App() {
         </div>
       </nav>
       <main className="content">
-        {tab === "home" && <Home playFleet={() => { setT(0); setPlaying(true); setTab("overview"); }} openEngine={openEngine} />}
-        {tab === "overview" && <Overview t={t} openEngine={openEngine} />}
-        {tab === "xray" && <XRay id={engineId} setId={setEngineId} t={t} orderState={shownStates} />}
-        {tab === "console" && <Console t={t} orderState={shownStates} setOrderState={setOrder} online={!!online} apiError={apiError}
-          sims={sims} addSim={() => setSims((s) => [{ id: Date.now(), engine: engineId, cycle: engineAt(engineId, t).cycle }, ...s])} openEngine={openEngine} />}
+        {fleetError && <div className="note bad">{fleetError}</div>}
+        {tab === "home" && <Home playFleet={() => { if (fd.name !== "FD001") { setFd(FD001_DATA); } setT(0); setPlaying(true); setTab("overview"); }}
+          openEngine={(id) => { if (fd.name !== "FD001") { setFd(FD001_DATA); setT(FD001_DATA.maxLen - 1); } openEngine(id); }} />}
+        {tab === "overview" && <Overview fd={fd} t={t} openEngine={openEngine} />}
+        {tab === "xray" && <XRay fd={fd} id={engineId} setId={setEngineId} t={t} orderState={shownStates} />}
+        {tab === "console" && <Console fd={fd} t={t} orderState={shownStates} setOrderState={setOrder} online={!!online} apiError={apiError}
+          sims={sims} addSim={() => setSims((s) => [{ id: Date.now(), engine: engineId, cycle: engineAt(fd, engineId, t).cycle }, ...s])} openEngine={openEngine} />}
         {tab === "mlops" && <MLOps />}
         {tab === "live" && <Live online={online} health={health} />}
       </main>
-      <footer><span>Chirayu · Team Regnum Carya</span><span>NASA C-MAPSS simulation · {online ? "live API connected" : "FD001 replay"}</span><span>Rule-based agent, no LLM</span></footer>
+      <footer><span>Chirayu · Team Regnum Carya</span><span>NASA C-MAPSS simulation · {fd.name} replay{online ? " · live API connected" : ""}</span><span>Rule-based agent, no LLM</span></footer>
     </div>
   );
 }
