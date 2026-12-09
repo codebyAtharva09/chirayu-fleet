@@ -173,7 +173,7 @@ python demo.py --dashboard                                # the whole loop live,
 - **The data folder:** `run_all.py` extracts the 12 C-MAPSS files into a folder next to the zip. The other commands
   take that folder, `data/CMAPSSData`.
 - **Run time:** on a laptop GPU (RTX 4050) the pipeline takes about 11 minutes; `--analysis` adds about 40, served-model
-  retraining about 50, the edge checks about 25 and the tests about 9, so about 2 h 15 min in all with `--analysis`
+  retraining about 50, the edge checks about 25 and the tests 9–18 (18 min in the final run), so about 2 h 15–25 min in all with `--analysis`
   (fresh-clone run of 3–4 Dec). Without a GPU it trains on CPU automatically, more slowly; CI's FD001 quick run takes
   about 6 minutes on CPU. To check the published numbers without training, run `python verify_results.py --artifacts
   reference_results` (seconds): it recomputes RMSE, NASA score and band coverage from NASA's answer files. `requirements.txt` pins PyTorch 2.7.1 with CUDA 12.8, which runs on RTX 40- and
