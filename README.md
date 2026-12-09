@@ -151,8 +151,8 @@ Other release safeguards:
 - **Model age:** a champion is flagged for revalidation after 90 days or 30 confirmed failures since promotion
   (`/fleets/{fleet}/model-age`, `/health`, dashboard).
 - **CI on every push** (GitHub Actions): the Docker image builds and starts, and a fresh machine takes NASA's
-  data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 35 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
-  LightGBM test RMSE 11.04. The other 63 tests need the trained models and run locally after `run_all.py` (all 98
+  data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 37 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
+  LightGBM test RMSE 11.04. The other 65 tests need the trained models and run locally after `run_all.py` (all 102
   pass; the 3 compressor-fleet tests need `--fleet-demo`). Dependabot reports new package versions weekly.
 - **Label delay** (measured on the lighter stand-in loop, `results.json` drift_demo): before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
@@ -222,7 +222,7 @@ python demo.py --dashboard                                # the whole loop live,
 | `python edge/export.py --fleet FD001` | NumPy-only edge pack for a phone or telematics unit, verified against the full model |
 | `python tune.py --data data/CMAPSSData` | grouped-CV hyperparameter search; a setting is adopted only if it wins out of fold (≥ 2%, on 4 of 5 folds) |
 | `mlflow ui --backend-store-uri sqlite:///mlops/mlflow.db` | every run's parameters, metrics, data hashes, model versions and aliases |
-| `python -m pytest` | 98 tests: agent rules, sensor-fault check, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
+| `python -m pytest` | 102 tests: agent rules, sensor-fault check, causality, data contract, metrics, calibration, registry, API, model age, dashboard, edge, onboarding, demo |
 | `docker build -t chirayu-fleet .` | CPU image of the whole system; pipeline then API in one container (the image carries the NASA zip): `docker run -p 8000:8000 chirayu-fleet sh -c "python run_all.py --data data/CMAPSSData.zip --skip-tests && uvicorn api:app --host 0.0.0.0 --port 8000"` |
 
 ## What runs
