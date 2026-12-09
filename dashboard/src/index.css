@@ -294,8 +294,14 @@ body { overflow-x: clip; }
 .hero-bg::after { content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, var(--paper) 0%, color-mix(in srgb, var(--paper) 40%, transparent) 30%, transparent 55%); }
 /* the whole frame, never cropped; its own edges already fade to --paper */
-.hero-video { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 100% 50%; opacity: .42; background: var(--paper); }
-@media (max-width: 1180px) { .hero-video { object-position: 50% 100%; opacity: .3; } }
+/* the box is exactly the 16:9 frame (pinned right), and a mask fades all four edges so no frame border shows */
+.hero-video { position: absolute; top: 0; right: 0; height: 100%; width: auto; max-width: none; aspect-ratio: 16 / 9; object-fit: cover; opacity: .42; background: var(--paper);
+  --fade-x: linear-gradient(to right, transparent 0%, #000 24%, #000 90%, transparent 100%);
+  --fade-y: linear-gradient(to bottom, transparent 0%, #000 14%, #000 74%, transparent 100%);
+  -webkit-mask-image: var(--fade-x), var(--fade-y); -webkit-mask-composite: source-in;
+  mask-image: var(--fade-x), var(--fade-y); mask-composite: intersect; }
+@media (max-width: 1180px) { .hero-video { top: auto; bottom: 0; right: auto; left: 50%; transform: translateX(-50%); width: 100%; height: auto; opacity: .3;
+  --fade-x: linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%); } }
 .hero-engine p { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
 .big-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
 .big { padding: 22px; }
