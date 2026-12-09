@@ -286,6 +286,16 @@ footer { border-top: 1px solid var(--line); display: flex; justify-content: spac
 .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
 .primary-button { border: 0; background: var(--primary); color: #fff; border-radius: 6px; padding: 12px 18px; font-weight: 600; font-size: 14px; display: inline-flex; gap: 8px; align-items: center; }
 .ghost-button { border: 1px solid var(--primary); background: #fff; color: var(--primary); border-radius: 6px; padding: 12px 18px; font-weight: 600; font-size: 14px; display: inline-flex; gap: 8px; align-items: center; }
+/* hero: the engine loop as a full-width, faded background behind the copy */
+body { overflow-x: clip; }
+.hero { position: relative; isolation: isolate; min-height: clamp(480px, 66vh, 720px); }
+.hero-copy { --inset: clamp(8px, 6vw, 80px); padding-left: var(--inset); max-width: calc(600px + var(--inset)); }
+.hero-bg { position: absolute; z-index: -1; top: -28px; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); overflow: hidden; pointer-events: none; }
+.hero-bg::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, var(--paper) 0%, color-mix(in srgb, var(--paper) 40%, transparent) 30%, transparent 55%); }
+/* the whole frame, never cropped; its own edges already fade to --paper */
+.hero-video { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 100% 50%; opacity: .42; background: var(--paper); }
+@media (max-width: 1180px) { .hero-video { object-position: 50% 100%; opacity: .3; } }
 .hero-engine p { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
 .big-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
 .big { padding: 22px; }

@@ -239,8 +239,29 @@ const HOW = [
   ["Self-healing", "drift, retrain, gate, rollback"],
 ];
 
+/** The turbofan assembling and coming apart, recoloured to the page palette. Plays only while on screen;
+ *  with reduced motion it rests on the assembled engine. */
+function HeroVideo() {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const rest = () => { v.pause(); v.currentTime = 6; };
+      if (v.readyState >= 1) rest(); else v.addEventListener("loadedmetadata", rest, { once: true });
+      return;
+    }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); });
+    io.observe(v);
+    return () => io.disconnect();
+  }, []);
+  return <video ref={ref} className="hero-video" muted loop playsInline preload="auto" poster="media/engine-poster.jpg">
+    <source src="media/engine-loop.webm" type="video/webm" />
+    <source src="media/engine-loop.mp4" type="video/mp4" />
+  </video>;
+}
+
 function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (id: number) => void }) {
-  const o81 = FD001_DATA.orderByUnit.get(81);
   return <>
     <section className="hero">
       <div className="hero-copy">
@@ -253,10 +274,7 @@ function Home({ playFleet, openEngine }: { playFleet: () => void; openEngine: (i
           <button className="ghost-button" onClick={() => openEngine(81)}>Inspect engine 81 <Icon name="arrow" size={15} /></button>
         </div>
       </div>
-      <div className="hero-engine">
-        <Magnifier><EngineBlueprint severity="CRITICAL" glow={o81 ? glow(o81.rul_drivers) : {}} fault={o81?.suspected_fault ?? null} kept={FD001_DATA.kept} /></Magnifier>
-        <p>Engine 81 at its last cycle: CRITICAL, compressor (HPC) suspected, the three sensors behind the estimate lit.</p>
-      </div>
+      <div className="hero-bg" aria-hidden="true"><HeroVideo /></div>
     </section>
 
     <div className="big-numbers">
