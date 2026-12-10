@@ -9,7 +9,7 @@
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-93%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-102%20passing-brightgreen)
 ![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
 ![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
@@ -160,7 +160,7 @@ Other release safeguards:
 - **Label delay** (measured on the lighter stand-in loop, `results.json` drift_demo): before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
-- **Follows the registry:** the running API picks up a promotion within the 5 s alias refresh (1.5 s in the recorded demo, 5.3 s in another run); a release that
+- **Follows the registry:** the running API picks up a promotion within the 5 s alias refresh (4.2 s in the video's demo run, 1.5–5.3 s in others); a release that
   fails its check stops answering at once, and a registry outage leaves the model in memory serving.
 - **Guards its own releases:** when the API first serves a new champion it reruns the release check in the background on the check set the release carries, and rolls the champion back by itself if it fails (`GET /fleets/{fleet}/release-checks`). A background watch re-reads each served champion every 5 s, so this happens even with no traffic; a release without a check set is checked on the one it replaces, or pushed as unchecked for a person. The same guard covers a promotion made while the service was down, a release that crashes the check and one that cannot be loaded.
 
