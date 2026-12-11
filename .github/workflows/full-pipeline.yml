@@ -1,0 +1,48 @@
+name: Full pipeline (all four subsets, CPU)
+
+# The complete four-subset pipeline on a fresh cloud machine with no GPU, checked against the reference results:
+# every test-set RMSE must land within 0.15 of the published run, and verify_results.py must recompute the
+# headline metrics from NASA's answer files. Started by hand and once a week.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+jobs:
+  full:
+    name: Four subsets end to end, checked against the reference run
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies (CPU PyTorch)
+        run: |
+          pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: NASA C-MAPSS (copy kept in the repository, SHA-256 checked)
+        run: |
+          echo "74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f  data/CMAPSSData.zip" | sha256sum -c -
+          python -c "from pathlib import Path; import run_all; print(run_all.unpack(Path('data/CMAPSSData.zip').resolve()))"
+      - name: Pipeline on FD001-FD004 (CPU)
+        run: python run_experiments.py --data data/CMAPSSData --device cpu
+      - name: Headline metrics recomputed from NASA's answer files
+        run: python verify_results.py --data data/CMAPSSData --artifacts artifacts
+      - name: Same results as the reference run (RMSE within 0.15 on every subset)
+        run: |
+          python - <<'EOF'
+          import json
+          new = json.load(open("artifacts/results.json"))["subsets"]
+          ref = json.load(open("reference_results/results.json"))["subsets"]
+          bad = []
+          for s in ("FD001", "FD002", "FD003", "FD004"):
+              a, b = new[s]["test"]["ens"]["rmse"], ref[s]["test"]["ens"]["rmse"]
+              print(f"{s}: this run {a:.2f}, reference {b:.2f}, difference {a - b:+.2f}")
+              if abs(a - b) > 0.15:
+                  bad.append(s)
+          assert not bad, f"RMSE moved by more than 0.15 on {bad}"
+          print("all four subsets reproduce the reference run")
+          EOF
