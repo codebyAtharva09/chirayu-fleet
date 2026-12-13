@@ -1,0 +1,9 @@
+Copyright (c) 2026 Regnum Carya (Atharva Sarde, Mrudula Gharat, Sanket Deka), Universal Ai University.
+All rights reserved.
+
+This repository was built for Tata Elxsi TELIPORT Season 4 (Case Study 1) and is made public so that it can be
+judged. You may view and run it to evaluate the submission. No other licence is granted: you may not copy,
+modify, redistribute or reuse this code, in whole or in part, without written permission from the authors.
+
+The NASA C-MAPSS data in data/ is NASA's public data and is not covered by this notice. Third-party packages
+listed in requirements.txt keep their own licences.

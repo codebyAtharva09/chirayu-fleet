@@ -9,8 +9,9 @@
 ![MLflow](https://img.shields.io/badge/MLflow-registry-0194E2?logo=mlflow&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-102%20passing-brightgreen)
-![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)
+![Tests](https://img.shields.io/badge/tests-102-brightgreen)
+[![CI](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml/badge.svg)](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/ci.yml)
+[![Full pipeline, all four subsets](https://github.com/codebyAtharva09/chirayu-fleet/actions/workflows/full-pipeline.yml/badge.svg)](https://github.com/codebyAtharva09/chirayu-fleet/actions/runs/48801419258)
 ![Docker](https://img.shields.io/badge/Docker-CPU%20image-2496ED?logo=docker&logoColor=white)
 
 **Team Regnum Carya · Universal Ai University** — Tata Elxsi TELIPORT Season 4, Case Study 1 (predictive
@@ -157,6 +158,10 @@ Other release safeguards:
   data (the public zip, kept in `data/` with its SHA-256 checked, since NASA's link answers 403), runs the 37 tests that need no trained model and an FD001 end-to-end run, and asserts it reproduces the
   LightGBM test RMSE 11.04. The other 65 tests need the trained models and run locally after `run_all.py` (all 102
   pass; the 3 compressor-fleet tests need `--fleet-demo`). Dependabot reports new package versions weekly.
+- **Full pipeline on all four subsets** (GitHub Actions, weekly and on demand): a fresh CPU machine runs the whole
+  pipeline on FD001–FD004 and checks every subset against `reference_results` (RMSE within 0.15). The run of
+  11 Dec 2026 ([run 48801419258](https://github.com/codebyAtharva09/chirayu-fleet/actions/runs/48801419258), 62 min)
+  reproduced it to within 0.02: 10.97 / 10.70 / 10.05 / 11.19 against 10.99 / 10.70 / 10.04 / 11.18.
 - **Label delay** (measured on the lighter stand-in loop, `results.json` drift_demo): before the new engines fail, their error is estimated without labels; under a new fault mode that
   estimate read 6–30% low (10.8–11.9 vs 11.8–15.9 realised), so the retrain trigger never relies on it.
 - **Shadow scoring:** a `challenger` scores live readings beside the champion before it serves anything.
@@ -334,6 +339,6 @@ pytest. Open-source only; exact versions are in [requirements.txt](requirements.
 
 ## Usage
 
-This repository was built for Tata Elxsi TELIPORT Season 4 and is shared privately. All rights reserved; it is not
-licensed for reuse. The C-MAPSS data is NASA's public data; the copy in `data/` is unchanged and kept only so the
+This repository was built for Tata Elxsi TELIPORT Season 4 and is made public for judging. All rights reserved; it is
+not licensed for reuse (see [LICENSE](LICENSE)). The C-MAPSS data is NASA's public data; the copy in `data/` is unchanged and kept only so the
 pipeline and CI run without NASA's download link.
