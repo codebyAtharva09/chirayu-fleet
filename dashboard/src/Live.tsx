@@ -236,7 +236,19 @@ export function Live({ online, health }: { online: boolean | null; health: Healt
   </>;
 }
 
+// The public copy of the console (e.g. chirayu-fleet.vercel.app) has no API behind it: say so plainly.
+const HOSTED = typeof window !== "undefined" && !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+
 function OfflineHelp() {
+  if (HOSTED) return (
+    <section className="panel offline">
+      <div className="panel-heading"><div><h2>Live service runs on our machine, not on this website.</h2><p>Tabs 00–04 replay the pipeline's exported results and work here in the browser.</p></div></div>
+      <div style={{ padding: "14px 18px 18px", lineHeight: 1.7, fontSize: 14 }}>
+        <p>It streams 12 real NASA test engines into the FastAPI service; every level and order is the service's own answer. It's shown working in our demo video.</p>
+        <p style={{ marginTop: 6 }}>To run it yourself: <code>python run_all.py --data data/CMAPSSData.zip</code> then <code>.\dashboard\start-backend.ps1</code> (see the README's Quick start).</p>
+      </div>
+    </section>
+  );
   return (
     <section className="panel offline">
       <div className="panel-heading"><div><h2>The API is not running</h2><p>The other tabs replay the pipeline's exported results and work without it.</p></div></div>
