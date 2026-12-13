@@ -17,6 +17,9 @@
 **Team Regnum Carya · Universal Ai University** — Tata Elxsi TELIPORT Season 4, Case Study 1 (predictive
 maintenance on NASA C-MAPSS).
 
+**Live dashboard: [chirayu-fleet.vercel.app](https://chirayu-fleet.vercel.app)**. Tabs 00–04 replay the pipeline's
+exported results in the browser; tab 05 (Live service) needs the API running locally (see [Quick start](#quick-start)).
+
 Chirayu turns raw sensor readings into maintenance work orders that open and escalate by themselves (a technician closes them):
 
 - A health monitor watches every engine.
